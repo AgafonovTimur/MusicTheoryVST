@@ -5087,9 +5087,25 @@ window.EAR_TRAINER_CONFIG = {
   // ---------------- ввод ответа с клавиатуры ПК ----------------
   // Буквы A..G — ноты (раскладка не важна: используется физическая клавиша,
   // поэтому русские Ф, И, С, В, У, А, П работают так же).
-  // Shift + буква — диез (Shift+D = D#), Пробел, затем буква — бемоль (Space, G = Gb).
+  // Shift + буква — диез (Shift+D = D#), Alt + буква — бемоль (Alt+G = Gb).
   const KEY_CODE_TO_PC = { KeyC: 0, KeyD: 2, KeyE: 4, KeyF: 5, KeyG: 7, KeyA: 9, KeyB: 11 };
-  let flatPrefixArmed = false;
+  // Alt + буква ноты. AltGr приходит как Ctrl+Alt — такие сочетания не трогаем
+  function isFlatCombo(e) {
+    return e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && KEY_CODE_TO_PC[e.code] !== undefined;
+  }
+  // Чтобы левый Alt не открывал меню браузера (сам по себе и после Alt+нота)
+  let altPressed = false;
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'AltLeft') return;
+    altPressed = true;
+    e.preventDefault();
+  }, true);
+  window.addEventListener('keyup', (e) => {
+    if (e.code !== 'AltLeft') return;
+    if (altPressed) e.preventDefault();
+    altPressed = false;
+  }, true);
+  window.addEventListener('blur', () => { altPressed = false; });
 
   // Выпадающие списки (тема, тембр, MIDI) полем ввода не считаются:
   // после выбора в них клавиатура дальше отвечает на вопросы
@@ -5115,7 +5131,8 @@ window.EAR_TRAINER_CONFIG = {
   const ANY_KEY_SKIP = new Set(['KeyY', 'KeyZ', 'KeyV', 'F10', 'F5', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight',
     'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'ContextMenu']);
   window.addEventListener('keydown', (e) => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    const flat = isFlatCombo(e);
+    if (e.repeat || e.ctrlKey || (e.altKey && !flat) || e.metaKey) return;
     if (isTypingField() || ANY_KEY_SKIP.has(e.code)) return;
     if (tryAnyKeyNext()) {
       e.preventDefault();
@@ -5124,22 +5141,24 @@ window.EAR_TRAINER_CONFIG = {
   }, true);
 
   document.addEventListener('keydown', (e) => {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    const flat = isFlatCombo(e);
+    if (e.ctrlKey || (e.altKey && !flat) || e.metaKey) return;
     if (isTypingField()) return;
+    // Alt+нота не должна открывать меню или адресную строку браузера (в том числе при удержании)
+    if (flat) e.preventDefault();
+    if (e.repeat) return;
     if (e.code === 'Space') {
-      // Пробел после ответа — новый вопрос (обрабатывается отдельно),
-      // до ответа — приставка «бемоль» для следующей ноты
-      // Пока вопрос не задан, Пробел бемоль не включает
-      if (!state.answered && state.currentTarget) { e.preventDefault(); flatPrefixArmed = true; }
+      // Пробел после ответа — новый вопрос (обрабатывается отдельно);
+      // до ответа ничего не делает и не нажимает кнопку, по которой последней кликнули
+      if (!state.answered && state.currentTarget) e.preventDefault();
       return;
     }
     const base = KEY_CODE_TO_PC[e.code];
     if (base === undefined) return;
     e.preventDefault();
     let pc = base;
-    if (flatPrefixArmed) pc = (base + 11) % 12;
+    if (flat) pc = (base + 11) % 12;
     else if (e.shiftKey) pc = (base + 1) % 12;
-    flatPrefixArmed = false;
     pressPcFromKeyboard(pc);
   });
 
@@ -6336,7 +6355,6 @@ window.EAR_TRAINER_CONFIG = {
     state.pendingBass2Pc = null;
     state.pendingBass2Oct = null;
     state.lastPlayedNotes = null;
-    flatPrefixArmed = false;
     showPlayedNotesInfo(null);
     activeInputNotes.clear();
     midiAnswerBuffer.clear();
@@ -6701,7 +6719,6 @@ window.EAR_TRAINER_CONFIG = {
     state.pendingBass2Pc = null;
     state.pendingBass2Oct = null;
     state.lastPlayedNotes = null;
-    flatPrefixArmed = false;
     showPlayedNotesInfo(null);
     activeInputNotes.clear();
     midiAnswerBuffer.clear();
@@ -7504,7 +7521,7 @@ window.EAR_TRAINER_CONFIG = {
         const sc = currentScore();
         sc.ok = 0; sc.bad = 0;
         renderScore();
-        // убираем фокус, чтобы Пробел (бемоль при вводе с клавиатуры) не нажимал «Сбросить» повторно
+        // убираем фокус, чтобы Пробел не нажимал «Сбросить» повторно
         scoreResetBtn.blur();
       });
     }

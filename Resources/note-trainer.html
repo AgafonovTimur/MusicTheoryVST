@@ -3187,13 +3187,14 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
       "<b>Ноты</b><br>" +
       "A B C D E F G — ответ нотой (в русской раскладке — те же клавиши)<br>" +
       "Shift + буква — диез<br>" +
+      "Alt + буква — бемоль<br>" +
       "Буква, затем цифра 1–6 — нота с октавой (если включено «Указывать октаву в ответе»)<br>" +
       "R / К (удерживать) — подсказка<br>" +
       "T / Е — закрепить / открепить подсказку<br>" +
       "Z / Я (удерживать) — названия линеек стана<br>" +
       "U / Г — подсказка: стан с названиями нот (окно «?» у «Ключ»)<br><br>" +
       "<b>Лады</b><br>" +
-      "A B C D E F G, Shift + буква — ответ нотой<br>" +
+      "A B C D E F G, Shift + буква, Alt + буква — ответ нотой<br>" +
       "R / К, T / Е, Z / Я — как в «Нотах»<br>" +
       "U / Г — подсказка: лад на стане (окно «?» у «Ключ»)<br><br>" +
       "<b>Ритм → Одна нота</b><br>" +
@@ -3215,13 +3216,14 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
       "<b>Notes</b><br>" +
       "A B C D E F G — answer with a note<br>" +
       "Shift + letter — sharp<br>" +
+      "Alt + letter — flat<br>" +
       "Letter, then digit 1–6 — note with octave (if “Specify octave in answer” is on)<br>" +
       "R (hold) — hint<br>" +
       "T — pin / unpin hint<br>" +
       "Z (hold) — staff line names<br>" +
       "U — hint: staff with note names (the “?” window next to “Clef”)<br><br>" +
       "<b>Scales</b><br>" +
-      "A B C D E F G, Shift + letter — answer with a note<br>" +
+      "A B C D E F G, Shift + letter, Alt + letter — answer with a note<br>" +
       "R, T, Z — same as in “Notes”<br>" +
       "U — hint: the scale on the staff (the “?” window next to “Clef”)<br><br>" +
       "<b>Rhythm → One note</b><br>" +
@@ -3243,13 +3245,14 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
       "<b>音符</b><br>" +
       "A B C D E F G — 用音符作答<br>" +
       "Shift + 字母 — 升号<br>" +
+      "Alt + 字母 — 降号<br>" +
       "字母，然后数字 1–6 — 带八度的音符（开启“答案中指定八度”时）<br>" +
       "R（按住）— 提示<br>" +
       "T — 固定 / 取消固定提示<br>" +
       "Z（按住）— 谱线名称<br>" +
       "U — 提示：带音名的五线谱（“谱号”旁的“?”窗口）<br><br>" +
       "<b>调式</b><br>" +
-      "A B C D E F G、Shift + 字母 — 用音符作答<br>" +
+      "A B C D E F G、Shift + 字母、Alt + 字母 — 用音符作答<br>" +
       "R、T、Z — 与“音符”相同<br>" +
       "U — 提示：五线谱上的调式（“谱号”旁的“?”窗口）<br><br>" +
       "<b>节奏 → 单个音符</b><br>" +
@@ -7911,6 +7914,26 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
       return;
     }
 
+    // Alt + буква — бемоль ("Ноты" и "Лады"). Клавиша определяется по месту на клавиатуре
+    // (e.code), раскладка не важна. AltGr приходит как Ctrl+Alt — такие сочетания не трогаем.
+    const flatKey = /^Key([A-G])$/.exec(e.code);
+    if(flatKey && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey){
+      if(window.__durLevelActive) return;
+      e.preventDefault();   // чтобы браузер не открыл меню или адресную строку
+      e.stopPropagation();
+      if(e.repeat) return;
+      const letter = flatKey[1];
+      if(window.__scaleLevelActive){
+        if(typeof window.__submitScaleNote === "function") window.__submitScaleNote(pitchClassIndex(letter, "flat"));
+      } else if(settings.showOctave){
+        armPendingLetter(letter, "flat");
+      } else {
+        clearPendingLetter();
+        answerLetter(letter, "flat");
+      }
+      return;
+    }
+
     // сочетания с Ctrl/Alt/Cmd (Ctrl+A, Ctrl+C ...) — это команды браузера, не ответы и не горячие клавиши
     if(e.ctrlKey || e.altKey || e.metaKey) return;
 
@@ -7980,6 +8003,11 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
       return;
     }
   });
+
+  // одиночный левый Alt может открыть меню браузера — гасим (нужен для бемолей)
+  ["keydown", "keyup"].forEach(type => window.addEventListener(type, (e) => {
+    if(e.code === "AltLeft") e.preventDefault();
+  }, true));
 
   document.addEventListener("keyup", (e) => {
     const lower = e.key.toLowerCase();
