@@ -1264,6 +1264,41 @@
     height:20px;
     font-size:11px;
   }
+  /* Кнопка типа аккорда из двух половин: левая — ответ показывается по схеме
+     мажорного круга, правая — минорного. Выбранная половина — копия кнопки в
+     "нажатом" цвете, обрезанная пополам (поэтому буквы читаются во всех темах) */
+  #level2TypeButtons .ringBtn[data-chordtype]{
+    position:relative;
+    isolation:isolate;
+  }
+  #level2TypeButtons .ringBtn.l3SideMaj::before,
+  #level2TypeButtons .ringBtn.l3SideMin::before{
+    content:attr(data-label);
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    white-space:nowrap;
+    border-radius:inherit;
+    background:var(--btn-active-bg);
+    color:var(--btn-active-text);
+    pointer-events:none;
+    z-index:1;
+  }
+  #level2TypeButtons .ringBtn.l3SideMaj::before{ clip-path:inset(0 50% 0 0); }
+  #level2TypeButtons .ringBtn.l3SideMin::before{ clip-path:inset(0 0 0 50%); }
+  body.theme-t1 #level2TypeButtons .ringBtn.l3SideMaj::before,
+  body.theme-t1 #level2TypeButtons .ringBtn.l3SideMin::before{
+    background-image:linear-gradient(var(--accent-top), var(--accent-2));
+    box-shadow:inset 0 0 0 1px var(--accent-border);
+  }
+  body.theme-t2 #level2TypeButtons .ringBtn.l3SideMaj::before,
+  body.theme-t2 #level2TypeButtons .ringBtn.l3SideMin::before,
+  body.theme-t4 #level2TypeButtons .ringBtn.l3SideMaj::before,
+  body.theme-t4 #level2TypeButtons .ringBtn.l3SideMin::before{
+    box-shadow:inset 0 0 0 1px var(--accent-border, var(--btn-active-bg));
+  }
   #selectButtons2, #selectButtons3, .l3TonicBtns{
     display:grid;
     grid-template-columns:repeat(3, 1fr);
@@ -3943,6 +3978,7 @@
   body.theme-t4{ --l3pick-bg:#4a4a4a; --l3pick-text:#dedede; }
   body.theme-light{ --l3pick-bg:#ececec; --l3pick-text:#222222; }
   svg#circle{ overflow:visible; }
+  body.is-mobile .pressOnDownBox{ display:none; }   /* на телефоне нет мыши и пера */
   /* пока квадраты открыты, они поверх клавиатуры сбоку */
   svg#circle.l3PickShown{ position:relative; z-index:20; }
   .l3PickBtn{ cursor:pointer; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
@@ -3955,49 +3991,74 @@
 <body>
 <script>
 /* =========================================================
-   Перо графического планшета (XP-Pen и т.п.): действие происходит сразу
-   при КАСАНИИ пером, а не при отрыве. Мышь и палец работают как раньше.
-   Браузер должен видеть перо именно как перо (в драйвере планшета
-   включён Windows Ink), иначе оно неотличимо от мыши.
+   Галка "По нажатию" в настройках (по умолчанию выключена). Включена —
+   действие происходит сразу при НАЖАТИИ левой кнопки мыши или касании
+   пером, выключена — как обычно, при отпускании. Палец и мобильный вид
+   всегда работают как обычно.
    ========================================================= */
 // клик человека: настоящий или посланный сразу при касании пером
 function isUserClick(e){ return e.isTrusted || e.penPress === true; }
 (function initPenPress(){
-  let swallow = false;   // клик браузера при отрыве пера уже не нужен
+  let swallow = false;   // клик браузера при отпускании уже не нужен
   let timer = 0;
+  const PRESS_KEY = 'circlePressOnDown';
+  let pressOnDown = false;
+  try{ pressOnDown = localStorage.getItem(PRESS_KEY) === '1'; }catch(err){}
+  // галка есть в настройках каждой вкладки — все копии показывают одно и то же
+  const syncBoxes = ()=> document.querySelectorAll('.pressOnDownCb').forEach(c=>{ c.checked = pressOnDown; });
+  document.addEventListener('DOMContentLoaded', syncBoxes);
+  document.addEventListener('change', e=>{
+    if(!e.target.classList || !e.target.classList.contains('pressOnDownCb')) return;
+    pressOnDown = e.target.checked;
+    try{ localStorage.setItem(PRESS_KEY, pressOnDown ? '1' : '0'); }catch(err){}
+    syncBoxes();
+  });
   // эти элементы работают как обычно (ввод, ползунки, списки, ссылки)
   const NATIVE = 'input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select, a[href]';
-  // то, что пером тащат, — нажимается по отрыву, чтобы не срабатывать при протягивании
-  function isDragArea(t){
+  // то, что тащат, — нажимается по отпусканию, чтобы не срабатывать при протягивании
+  function isDragArea(t, pen){
     if(t.closest('#vlPickMap')) return true;
     try{
       if(typeof vlTrainActive === 'function' && vlTrainActive()
          && !t.closest('#sidePanel, .vlKbWrap, .vlInvRow, #vlMapLegend, button, input, select, label, #errStatsBox, #vlNbKeys, .infoIcon')) return true;
     }catch(e){}
-    // окно, которое сейчас можно прокрутить протягиванием пера
-    for(let n = t; n && n !== document.body && n !== document.documentElement; n = n.parentElement){
+    // окно, которое сейчас можно прокрутить протягиванием пера (мышь так
+    // не прокручивает — для неё в таких окнах тоже по нажатию)
+    if(pen) for(let n = t; n && n !== document.body && n !== document.documentElement; n = n.parentElement){
       const c = getComputedStyle(n);
       if(/(auto|scroll)/.test(c.overflowY) && n.scrollHeight > n.clientHeight + 1) return true;
       if(/(auto|scroll)/.test(c.overflowX) && n.scrollWidth > n.clientWidth + 1) return true;
     }
     return false;
   }
+  // мышь нажата на самой полосе прокрутки — это не нажатие на содержимое
+  function onScrollbar(e, t){
+    if(!(t instanceof HTMLElement)) return false;
+    if(t.scrollHeight <= t.clientHeight && t.scrollWidth <= t.clientWidth) return false;
+    const c = getComputedStyle(t);
+    if(!/(auto|scroll)/.test(c.overflowX + c.overflowY)) return false;
+    return e.offsetX >= t.clientWidth || e.offsetY >= t.clientHeight;
+  }
   window.addEventListener('pointerdown', e=>{
     clearTimeout(timer);
     swallow = false;
-    // только касание кончиком (боковая кнопка приходит с другим номером кнопки);
-    // на телефоне — как раньше
-    if(e.pointerType !== 'pen' || e.button !== 0) return;
+    if(!pressOnDown) return;
+    const pen = e.pointerType === 'pen';
+    // левая кнопка мыши или касание кончиком пера (боковая кнопка пера приходит
+    // с другим номером кнопки); палец и телефон — как раньше
+    if((!pen && e.pointerType !== 'mouse') || e.button !== 0) return;
+    if(e.ctrlKey && /Mac/.test(navigator.platform)) return;   // на Mac это правый клик
     if(document.body.classList.contains('is-mobile')) return;
     const t = e.target;
-    if(!t || !t.closest || t.closest(NATIVE) || isDragArea(t)) return;
+    if(!t || !t.closest || t.closest(NATIVE) || isDragArea(t, pen)) return;
+    if(!pen && onScrollbar(e, t)) return;
     const control = t.closest('button, label');
     if(control && (control.disabled || (control.control && control.control.matches(NATIVE)))) return;
     swallow = true;
     const init = { bubbles:true, cancelable:true, composed:true, view:window, detail:1,
       clientX:e.clientX, clientY:e.clientY, screenX:e.screenX, screenY:e.screenY,
       ctrlKey:e.ctrlKey, shiftKey:e.shiftKey, altKey:e.altKey, metaKey:e.metaKey,
-      pointerType:'pen', pointerId:e.pointerId };
+      pointerType:e.pointerType, pointerId:e.pointerId };
     // после всех обработчиков самого касания
     setTimeout(()=>{
       const click = new PointerEvent('click', init);
@@ -4006,8 +4067,8 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
     }, 0);
   }, true);
   function release(e){
-    if(e.pointerType !== 'pen') return;
-    // звук: браузер разрешает его включить только в момент отрыва пера
+    if(e.pointerType !== 'pen' && e.pointerType !== 'mouse') return;
+    // звук от пера: браузер разрешает его включить только в момент отрыва
     try{ if(soundAudioCtx && soundAudioCtx.state === 'suspended') soundAudioCtx.resume(); }catch(err){}
     clearTimeout(timer);
     timer = setTimeout(()=>{ swallow = false; }, 400);
@@ -4288,6 +4349,9 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
             <div class="cofBox errStatsOptBox">
               <label><input type="checkbox" id="notesShowErrorsCheckbox"><span data-i18n="showErrors">Показать окно с ошибками</span></label>
             </div>
+            <div class="cofBox pressOnDownBox">
+              <div class="invStyleItem"><label><input type="checkbox" class="pressOnDownCb" autocomplete="off"><span data-i18n="pressOnDown">По нажатию</span></label><span class="infoIcon" data-tip-plain data-i18n-tip="tipPressOnDown" data-tip="Если галка включена, то ответ засчитывается по нажатию кнопки мыши\пера.">i</span></div>
+            </div>
             <div id="notesMidiPanel" class="midiPanelWrap">
               <div class="cofBoxTitle">MIDI</div>
               <div class="midiPanel midiPanelMini cofBox">
@@ -4383,7 +4447,7 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
       <div class="setCat" id="level3CatChords">
         <div class="setCatHead"><input type="checkbox" id="level3CatChordsCb"><span class="setCatNum">1.</span><span class="setCatName" data-i18n="catChords">Аккорды</span><span class="setCatArrow"></span></div>
         <div class="setCatBody"><div class="setCatInner"><div class="setCatContent">
-            <div id="level2TypeHeader" class="headerWithTip"><span data-i18n="chordTypeHeader">Тип аккорда</span><span class="infoIcon" data-tip-plain data-i18n-tip="tipSelectChordsRing" data-tip="Лучше отвечать на внешнем(мажорном) кольце - этот вариант проще, чем на внутреннем(минорном).&#10;&#10;При ответе на клавиатуре ПК\MIDI аккорд показывается по схеме от того кольца, на котором нота вопроса выбрана в «Выберите тонику аккорда/лада» (мажорного или минорного). При ответе мышью нота проверяется там, где нажали.">i</span></div>
+            <div id="level2TypeHeader" class="headerWithTip"><span data-i18n="chordTypeHeader">Тип аккорда</span><span class="infoIcon" data-tip-plain data-i18n-tip="tipSelectChordsRing" data-tip="Каждая кнопка типа аккорда разделена пополам. Нажми на левую половину — ответ показывается по схеме мажорного круга, на правую — по схеме минорного. Выбрана может быть одна половина или ни одной: нажатие на другую половину меняет сторону, повторное нажатие на выбранную выключает аккорд.&#10;&#10;Пример, C мажор: слева — C на мажорном круге, Em на минорном и G на мажорном; справа — Cm на минорном круге, E♭ на мажорном (там нота E) и Gm на минорном.">i</span></div>
             <div id="level2TypeButtons">
               <div class="ringBtnRow rowStart">
                 <button class="ringBtn" id="level3MajorBtn" type="button" data-chordtype="triadMaj" data-i18n="btnMajor">Мажор</button>
@@ -4749,7 +4813,7 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
                 <span data-i18n="keyTonicLabel">Тоника:</span>
                 <select class="vlTonicSelect"></select>
               </div>
-              <div class="vlTipRow vlProgRow"><label><input type="checkbox" class="vlProgCb"><span data-i18n="vlProg">Прогрессия</span></label><span class="infoIcon" data-tip-mid data-i18n-tip="tipVlProg" data-tip="Правый кружок — следующий аккорд прогрессии, после последнего снова первый. Прогрессия и кнопка «Выбрать прогрессию» — над кружками. Обращения рассчитываются сами.&#10;&#10;С галкой «Выбрать тональность» — готовые прогрессии лада и свои; без неё — только свои.&#10;&#10;Своя прогрессия — схема как в «Обучении»: последний аккорд в центре, вокруг — аккорды, в которые можно перейти; Мажор и Минор — первый уровень, остальные нажатые виды — вторым уровнем от аккорда с тем же корнем. Цвет — сколько нот сдвигается: зелёный — 1, голубой — 2, серый — 3, фиолетовый — 4. Буквы C–B на клавиатуре — аккорд с этим корнем (Shift — диез, пробел перед буквой — бемоль); цифры 1–7 на клавиатуре или белые клавиши C–B на MIDI — ступени 1–7 (без тональности на MIDI — аккорд с этим корнем); Backspace или любая чёрная клавиша MIDI — стереть последний; Enter — готово; Esc — отмена. Своя прогрессия не сохраняется после перезагрузки страницы.&#10;&#10;В прогрессии не учитываются «Изменяемое количество нот…» и ноты на круге «Выберите тонику аккорда/лада».">i</span></div>
+              <div class="vlTipRow vlProgRow"><label><input type="checkbox" class="vlProgCb"><span data-i18n="vlProg">Прогрессия</span></label><span class="infoIcon" data-tip-mid data-i18n-tip="tipVlProg" data-tip="Правый кружок — следующий аккорд прогрессии, после последнего снова первый. Прогрессия и кнопка «Выбрать прогрессию» — над кружками. Обращения рассчитываются сами.&#10;&#10;С галкой «Выбрать тональность» — готовые прогрессии лада и свои; без неё — только свои.&#10;&#10;Своя прогрессия — схема как в «Обучении»: последний аккорд в центре, вокруг — аккорды, в которые можно перейти; Мажор и Минор — первый уровень, остальные нажатые виды — вторым уровнем от аккорда с тем же корнем. Цвет — сколько нот сдвигается: зелёный — 1, голубой — 2, серый — 3, фиолетовый — 4. Буквы C–B на клавиатуре — аккорд с этим корнем (Shift — диез, Alt — бемоль); цифры 1–7 на клавиатуре или белые клавиши C–B на MIDI — ступени 1–7 (без тональности на MIDI — аккорд с этим корнем); Backspace или любая чёрная клавиша MIDI — стереть последний; Enter — готово; Esc — отмена. Своя прогрессия не сохраняется после перезагрузки страницы.&#10;&#10;В прогрессии не учитываются «Изменяемое количество нот…» и ноты на круге «Выберите тонику аккорда/лада».">i</span></div>
               <div class="vlTipRow vlSubRow vlProgPopupRow"><label><input type="checkbox" class="vlProgPopupCb"><span data-i18n="vlPopup">Окно с разницей в аккордах</span></label><span class="infoIcon" data-i18n-tip="tipVlProgPopup" data-tip="При наведении на аккорд схемы своей цепочки — окно с двумя клавиатурами: сверху аккорд в центре, снизу — аккорд, на который навели.&#10;&#10;В цепочках аккордов на экране выбора (своей и популярных) — аккорд, на который навели, и до 3 аккордов перед ним (до 4 аккордов в окне), под каждым — разница с предыдущим (у первого аккорда окна нет).&#10;&#10;Стрелка — нота сдвигается, «+» — нота добавляется, «−» — нота убирается.">i</span></div>
               <div class="vlTipRow vlSubRow vlProgKbRow"><label><input type="checkbox" class="vlProgKbCb"><span data-i18n="vlProgKb">Показать клавиатуру</span></label><span class="infoIcon" data-i18n-tip="tipVlProgKb" data-tip="Клавиатура на экране выбора прогрессии, как в «Обучении».&#10;&#10;Своя цепочка: на клавиатуре аккорд в центре схемы; при наведении на аккорд схемы — куда идут ноты (стрелки).&#10;&#10;При наведении на аккорд цепочки (своей и популярных) — этот аккорд и как в него пришли ноты из предыдущего.&#10;&#10;Размер — клавиши [ / ].">i</span></div>
               <div class="vlHeader" data-i18n="chordTypeHeader">Тип аккорда</div>
@@ -4866,6 +4930,9 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
             <!-- ===== Копия MIDI-настроек из "Обучения" — см. подробный
                  комментарий у #notesMidiPanel выше, здесь та же логика,
                  только для вкладки "Аккорды/Лады". ===== -->
+            <div class="cofBox pressOnDownBox">
+              <div class="invStyleItem"><label><input type="checkbox" class="pressOnDownCb" autocomplete="off"><span data-i18n="pressOnDown">По нажатию</span></label><span class="infoIcon" data-tip-plain data-i18n-tip="tipPressOnDown" data-tip="Если галка включена, то ответ засчитывается по нажатию кнопки мыши\пера.">i</span></div>
+            </div>
             <div id="l3MidiPanel" class="midiPanelWrap">
                 <div class="cofBoxTitle">MIDI</div>
                 <div class="midiPanel midiPanelMini cofBox">
@@ -5336,6 +5403,9 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
             <div class="cofBox" id="trainBoldNotesBox">
               <label><input type="checkbox" id="trainBoldNotesCb"><span data-i18n="boldCircleNotes">Жирный шрифт нот на круге</span></label>
             </div>
+            <div class="cofBox pressOnDownBox">
+              <div class="invStyleItem"><label><input type="checkbox" class="pressOnDownCb" autocomplete="off"><span data-i18n="pressOnDown">По нажатию</span></label><span class="infoIcon" data-tip-plain data-i18n-tip="tipPressOnDown" data-tip="Если галка включена, то ответ засчитывается по нажатию кнопки мыши\пера.">i</span></div>
+            </div>
             <div class="cofBoxTitle" data-i18n="langTitle">Язык</div>
             <div class="noteNamingSwitchRow cofBox" id="langSwitchRow">
               <button type="button" class="noteNamingBtn" id="langRuBtn" data-lang="ru">Русский</button>
@@ -5536,7 +5606,7 @@ V / М — курсор мыши пропадает, двигаешь мышь �
 Ноты (кроме вкладки «Ноты» с ответом мышью)
 A–G — нота
 Shift + A–G — диез
-Пробел, затем A–G — бемоль
+Alt + A–G — бемоль
 
 Обучение
 Повторное нажатие той же ноты (клавиатура ПК или MIDI) — минорное кольцо
@@ -5563,14 +5633,14 @@ Z / Я — подсказка на круге
 «Ступень» с галкой «Цифрами на клавиатуре от 1 до 7»: 1–7 — номер ступени
 
 Голосоведение
-A–G (Shift — диез, Пробел перед буквой — бемоль) — ноты аккорда снизу вверх
+A–G (Shift — диез, Alt — бемоль) — ноты аккорда снизу вверх
 Обучение: M / Ь — основной вид, , / Б — 1-е обращение, . / Ю — 2-е, / (на русской раскладке .) — 3-е
 Аккорды/Лады: Z / Я — правильные ноты на клавиатуре
 Обучение: A–G — аккорд в центре с этой тоникой, 1–7 — аккорд ступени (если выбрана тональность)
 «Выбрать прогрессию»: A–G — аккорд с этой тоникой, 1–7 — ступень (если выбрана тональность), Backspace — стереть последний, Enter — готово, Esc — закрыть
 
 MIDI
-Колесо Pitch Bend вверх — мажорное кольцо, вниз — минорное
+Колесо Pitch Bend вверх — мажорное кольцо, вниз — минорное (в аккордах «Аккорды/Лады» не действует)
 «Назови аккорд» и «Назови лад»: белые клавиши C–B — ответы 1–7
 «Назови интервал»: белые клавиши C–B — ответы 1–7
 «Ступени тональности»: белые клавиши C–G — ответы 1–5
@@ -5585,7 +5655,7 @@ On the «Notes» and «Chords/Modes» tabs the cursor hides by itself after 5 se
 Notes (except the "Notes" tab with mouse answers)
 A–G — note
 Shift + A–G — sharp
-Space, then A–G — flat
+Alt + A–G — flat
 
 Training
 Pressing the same note again (computer keyboard or MIDI) — minor ring
@@ -5612,14 +5682,14 @@ If modes are selected: 1–9 — add/remove a mode (same order as the mode butto
 "Degree" with "Digits 1 to 7 on the keyboard": 1–7 — degree number
 
 Voice leading
-A–G (Shift — sharp, Space before the letter — flat) — chord notes from bottom to top
+A–G (Shift — sharp, Alt — flat) — chord notes from bottom to top
 Training: M — root position, , — 1st inversion, . — 2nd, / — 3rd
 Chords/Modes: Z — correct notes on the keyboard
 Training: A–G — chord with this root in the center, 1–7 — chord of the degree (if a key is chosen)
 "Choose a progression": A–G — chord with this root, 1–7 — degree (if a key is chosen), Backspace — delete the last one, Enter — done, Esc — close
 
 MIDI
-Pitch Bend wheel up — major ring, down — minor ring
+Pitch Bend wheel up — major ring, down — minor ring (no effect on chords in «Chords/Modes»)
 "Name the chord" and "Name the mode": white keys C–B — answers 1–7
 "Name the interval": white keys C–B — answers 1–7
 "Key degrees": white keys C–G — answers 1–5
@@ -5634,7 +5704,7 @@ V — 隐藏鼠标光标，移动鼠标后光标重新出现
 音符（“音符”标签页中用鼠标作答时除外）
 A–G — 音符
 Shift + A–G — 升号
-空格，然后 A–G — 降号
+Alt + A–G — 降号
 
 训练
 再次按下同一个音（电脑键盘或 MIDI）— 小调环
@@ -5661,14 +5731,14 @@ Z — 圈上的提示
 “音级”勾选“用键盘数字 1 到 7”：1–7 — 音级编号
 
 声部进行
-A–G（Shift — 升号，字母前按空格 — 降号）— 从低到高输入和弦音
+A–G（Shift — 升号，Alt — 降号）— 从低到高输入和弦音
 训练：M — 原位，, — 第一转位，. — 第二转位，/ — 第三转位
 和弦/调式：Z — 在键盘上显示正确的音
 训练：A–G — 以该音为根音的和弦放到中心，1–7 — 该音级的和弦（已选择调性时）
 “选择和弦进行”：A–G — 以该音为根音的和弦，1–7 — 音级（已选择调性时），Backspace — 删除最后一个，Enter — 完成，Esc — 关闭
 
 MIDI
-弯音轮向上 — 大调环，向下 — 小调环
+弯音轮向上 — 大调环，向下 — 小调环（在“和弦/调式”的和弦中不起作用）
 “说出和弦”和“说出调式”：白键 C–B — 答案 1–7
 “说出音程”：白键 C–B — 答案 1–7
 “调性音级”：白键 C–G — 答案 1–5
@@ -6014,6 +6084,8 @@ function syncNoteNamingButtons(){
    ========================================================= */
 const APP_LANG_KEY = 'circleAppLang';
 const I18N = {
+  pressOnDown:         { ru:'По нажатию', en:'On press', zh:'按下即生效' },
+  tipPressOnDown:      { ru:'Если галка включена, то ответ засчитывается по нажатию кнопки мыши\\пера.', en:'When checked, the answer counts as soon as the mouse button or pen is pressed.', zh:'勾选后，按下鼠标键或触控笔时立即判定答案。' },
   switchCircle:        { ru:'Квинтовый круг', en:'Circle of Fifths', zh:'五度圈' },
   switchNotes:         { ru:'Ноты', en:'Notes', zh:'音符' },
   switchEar:           { ru:'Слух', en:'Ear', zh:'听觉' },
@@ -6060,9 +6132,9 @@ const I18N = {
     zh:'最好在外圈（大调）作答 - 这比在内圈（小调）更简单。\n\n用电脑键盘\\MIDI作答时，按下的音符显示在题目所在的圈上。用鼠标作答时，在点击的位置进行检查。'
   },
   tipSelectChordsRing: {
-    ru:'Лучше отвечать на внешнем(мажорном) кольце - этот вариант проще, чем на внутреннем(минорном).\n\nПри ответе на клавиатуре ПК\\MIDI и на клавиатуре рядом с кругом аккорд показывается по схеме от того кольца, на котором нота вопроса выбрана в «Выберите тонику аккорда/лада» (мажорного или минорного). С галкой «Выбрать тональность» это правило не действует. При ответе мышью на круге нота проверяется там, где нажали.',
-    en:'It is better to answer on the outer (major) ring - this is easier than on the inner (minor) one.\n\nWhen answering with the PC keyboard\\MIDI or on the keyboard next to the circle, the chord is shown using the layout built from the ring where the question note is selected in «Choose the chord/mode tonic» (major or minor). With «Choose key» checked this rule does not apply. When answering with the mouse on the circle, the note is checked where you clicked.',
-    zh:'最好在外圈（大调）作答 - 这比在内圈（小调）更简单。\n\n用电脑键盘\\MIDI或圆旁边的键盘作答时，和弦按「选择和弦/调式的主音」中题目音符所在圈（大调或小调）的图式显示。勾选「选择调性」时此规则不适用。用鼠标在圆上作答时，在点击的位置进行检查。'
+    ru:'Каждая кнопка типа аккорда разделена пополам. Нажми на левую половину — ответ показывается по схеме мажорного круга, на правую — по схеме минорного. Выбрана может быть одна половина или ни одной: нажатие на другую половину меняет сторону, повторное нажатие на выбранную выключает аккорд.\n\nПример, C мажор: слева — C на мажорном круге, Em на минорном и G на мажорном; справа — Cm на минорном круге, E♭ на мажорном (там нота E) и Gm на минорном.',
+    en:'Every chord type button is split in two. Press the left half to see the answer laid out on the major ring, the right half — on the minor ring. One half or none can be selected: pressing the other half switches the side, pressing the selected half again turns the chord off.\n\nExample, C major: left — C on the major ring, Em on the minor ring and G on the major ring; right — Cm on the minor ring, E♭ on the major ring (the note there is E) and Gm on the minor ring.',
+    zh:'每个和弦类型按钮分为两半。按左半边：答案按大调圆环的图式显示；按右半边：按小调圆环的图式显示。只能选一半或都不选：按另一半会切换方向，再按已选的一半会关闭该和弦。\n\n例如 C 大三和弦：左边 — 大调圆环上的 C、小调圆环上的 Em、大调圆环上的 G；右边 — 小调圆环上的 Cm、大调圆环上的 E♭（此处为音 E）、小调圆环上的 Gm。'
   },
   modeTypeHeader:      { ru:'Выберите лады', en:'Choose modes', zh:'选择调式' },
   trainModeHeader:     { ru:'Выберите лад', en:'Choose a mode', zh:'选择调式' },
@@ -7583,19 +7655,21 @@ function keyboardAnswerRing(set){
   return majors.some((_, i) => set['major-' + i]) ? 'major' : 'minor';
 }
 
-/* Аккорды во вкладке "Аккорды/Лады", ответ с клавиатуры ПК / MIDI: схема,
-   на которой показываются нажатые ноты, всегда строится от тоники на
-   МАЖОРНОМ кольце (Dm — D, A и F♯m со знаком ♭), как и при ответе мышью.
-   Минорное кольцо — только если его выбрали колесом Pitch Bend. */
+/* Аккорды во вкладке "Аккорды/Лады": по схеме какого круга показывается
+   ответ. Определяет ТОЛЬКО половина кнопки типа аккорда (см. l3SideOf):
+   левая — мажорный круг, правая — минорный. Одно правило для клавиатуры
+   ПК, MIDI, клавиатуры и грифа рядом с кругом и подсказки. Ни кольцо,
+   на котором выбрана тоника, ни "Выбрать тональность" на это не влияют.
+   Клик прямо по кругу — исключение: ответ показывается там, где нажали.
+   Принимается ответ по-прежнему на обоих кругах. */
 function l3KeyboardSchemeRing(){
-  // Нота вопроса выбрана в "Выберите тонику аккорда" на минорном кольце —
-  // схема от минорного кольца, на мажорном — от мажорного (клавиатура ПК,
-  // MIDI и клавиатура рядом с кругом). С галкой "Выбрать тональность" —
-  // как раньше: всегда от мажорного кольца.
-  try{
-    if(!l3KeyMode && currentL3 && currentL3.chordType && !currentL3.modeType && currentL3.srcRing === 'minor') return 'minor';
-  }catch(e){}
-  return 'major';
+  return (currentL3 && currentL3.schemeRing === 'minor') ? 'minor' : 'major';
+}
+// ячейка выбранной схемы, на которой показывается нота (или null)
+function l3SchemeCellForLetter(letter){
+  if(!currentL3 || !currentL3.chordType || currentL3.modeType) return null;
+  const pc = noteNames.indexOf(letter);
+  return (l3KeyboardSchemeCells(l3KeyboardSchemeRing()) || []).find(c => c.pc === pc) || null;
 }
 
 /* =========================================================
@@ -11739,15 +11813,8 @@ function onL3GuitarCell(s, f){
   const color = l3AnswerFlashColor(letter);
   gtrFlash(l3PianoSvgEl, s, f, color);
   if(correct){
-    let cell = null;
-    // как на клавиатуре рядом с кругом (см. onL3PianoKeyClick)
-    try{
-      if(!l3KeyMode && currentL3.chordType && !currentL3.modeType){
-        const sc = (l3KeyboardSchemeCells(l3KeyboardSchemeRing()) || []).find(c => c.pc === pc);
-        if(sc) cell = { ring: sc.ring, index: sc.index };
-      }
-    }catch(e){ cell = null; }
-    if(!cell) cell = l3CircleCellForLetter(letter);
+    // ячейка — по выбранной схеме, как при ответе с клавиатуры ПК / MIDI
+    const cell = l3CircleCellForLetter(letter);
     if(cell) flashWedge(cell.ring, cell.index, color, 300);
   }
   l3RegisterAnswer(letter);
@@ -12037,17 +12104,8 @@ function onL3PianoKeyClick(key, keysTopY){
   // (B♭) в лад не входит — красная вспышка на этой же ячейке выглядела
   // бы противоречиво.
   if(correct){
-    let cell = null;
-    // аккорды (без "Выбрать тональность"): ячейка — по схеме от кольца, на
-    // котором нота вопроса выбрана в настройках, как при ответе с клавиатуры
-    // ПК / MIDI (см. l3KeyboardSchemeRing)
-    try{
-      if(!l3KeyMode && currentL3.chordType && !currentL3.modeType){
-        const sc = (l3KeyboardSchemeCells(l3KeyboardSchemeRing()) || []).find(c => c.pc === key.pc);
-        if(sc) cell = { ring: sc.ring, index: sc.index };
-      }
-    }catch(e){ cell = null; }
-    if(!cell) cell = l3CircleCellForLetter(letter);
+    // ячейка — по выбранной схеме, как при ответе с клавиатуры ПК / MIDI
+    const cell = l3CircleCellForLetter(letter);
     if(cell) flashWedge(cell.ring, cell.index, color, 300);
   }
   l3RegisterAnswer(letter);
@@ -15514,6 +15572,24 @@ if(level3ChordTypes.has('triad')){
   Array.from(level3ChordTypes).forEach(tp=>{ if(!known.has(tp)) level3ChordTypes.delete(tp); });
 }
 if(level3ChordTypes.size === 0) level3ChordTypes = new Set(['triadMaj', 'triadMin']);
+/* Сторона каждого типа аккорда — какая половина кнопки выбрана: 'major'
+   (левая) или 'minor' (правая). От неё зависит ТОЛЬКО то, по схеме какого
+   круга показывается ответ. Сторона невыбранной кнопки тоже помнится — она
+   вернётся, если тип включить без щелчка по половине (цифрой с клавиатуры). */
+const L3_TYPE_SIDES_KEY = 'circleL3ChordSides';
+let l3TypeSides = (function(){
+  try{
+    const o = JSON.parse(localStorage.getItem(L3_TYPE_SIDES_KEY));
+    if(o && typeof o === 'object') return o;
+  }catch(e){}
+  return {};
+})();
+function l3SideOf(type){ return l3TypeSides[type] === 'minor' ? 'minor' : 'major'; }
+function l3SetSide(type, side){
+  if(side !== 'major' && side !== 'minor') return;
+  l3TypeSides[type] = side;
+  try{ localStorage.setItem(L3_TYPE_SIDES_KEY, JSON.stringify(l3TypeSides)); }catch(e){}
+}
 
 /* Типы аккордов, которые реально участвуют в вопросах: при включённой
    "Выбрать тональность" — только выбранные из L3_KEY_ALLOWED_TYPES (выбор
@@ -16203,16 +16279,17 @@ function pickNewChordL3(){
   // в котором нужно нажимать ноты; null, если проверка порядка не нужна.
   const inversionL3 = pickL3Inversion(chordType, chosen.ring);
 
-  // кольцо схемы ответа: нота выбрана на минорном кольце — схема от него
-  // (как в "Обучении"); с галкой "Выбрать тональность" — всегда мажорное
-  const schemeRingL3 = (!l3KeyMode && (chosen.srcRing || chosen.ring) === 'minor') ? 'minor' : 'major';
+  // кольцо схемы ответа — по выбранной половине кнопки этого типа аккорда
+  const schemeRingL3 = l3SideOf(chordType !== 'triad' ? chordType
+    : (chosen.ring === 'minor' ? 'triadMin' : 'triadMaj'));
 
   currentL3 = {
     ring: chosen.ring,
     index: chosen.index,
-    // кольцо, на котором нота вопроса выбрана в "Выберите ноты" (от него
-    // строится схема ответа с клавиатуры ПК / MIDI, см. l3KeyboardSchemeRing)
+    // кольцо, на котором нота вопроса выбрана в "Выберите ноты"
     srcRing: chosen.srcRing || chosen.ring,
+    // по схеме какого круга показывается ответ (см. l3KeyboardSchemeRing)
+    schemeRing: schemeRingL3,
     chordType: chordType,
     inversion: inversionL3,
     order: !l3NameMode ? l3ChordOrderLetters(chosen.ring, chosen.index, chordType, inversionL3) : null,
@@ -16235,7 +16312,7 @@ function pickNewChordL3(){
       !l3NameMode ? getChordAccAliasesL3(chosen.ring, chosen.index, chordType, inversionL3, schemeRingL3) : null,
       schemeRingL3),
     clickAliases: (!l3NameMode && l3InvStyle === 'acc')
-      ? l3BothRingsAliases(chosen.ring, chosen.index, chordType, inversionL3) : null
+      ? l3BothRingsAliases(chosen.ring, chosen.index, chordType, inversionL3, schemeRingL3) : null
   };
   if(practiceLevel === 3) setNoteText(centerText, l3CenterDisplayName());
   updateL3CenterModeLabel();
@@ -16432,7 +16509,11 @@ function updateLevel3ChordButtonsActive(){
     // запоминается и вернётся после снятия галки)
     const allowed = (!l3KeyMode || (L3_KEY_ALLOWED_TYPES.has(type) && !btn.disabled))
       && !(typeof l3GuitarOn === 'function' && l3GuitarOn() && GTR_LOCKED_TYPES.has(type));
-    btn.classList.toggle('active', !l3DegreeMode && level3Family === 'chords' && level3ChordTypes.has(type) && allowed);
+    const on = !l3DegreeMode && level3Family === 'chords' && level3ChordTypes.has(type) && allowed;
+    btn.setAttribute('data-label', btn.textContent.trim());
+    btn.classList.toggle('l3SideMaj', on && l3SideOf(type) === 'major');
+    btn.classList.toggle('l3SideMin', on && l3SideOf(type) === 'minor');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
   try{ syncL3Categories(); }catch(e){}
 }
@@ -16544,8 +16625,18 @@ Object.entries(LEVEL3_MODE_BTN_IDS).forEach(([modeId, btnId])=>{
    переключает тип в списке выбранных. Хотя бы один тип должен оставаться
    выбранным всегда — клик по последнему активному типу его не снимает. */
 document.querySelectorAll('#level2TypeButtons .ringBtn[data-chordtype]').forEach(btn=>{
-  btn.addEventListener('click', ()=>{
+  // название на выбранной половине следует за языком
+  new MutationObserver(()=> btn.setAttribute('data-label', btn.textContent.trim()))
+    .observe(btn, { childList:true, characterData:true, subtree:true });
+  btn.addEventListener('click', e=>{
     const type = btn.getAttribute('data-chordtype');
+    // на какую половину нажали; null — без указателя (цифра на клавиатуре,
+    // Enter на кнопке): тогда тип просто включается или выключается
+    let side = null;
+    if(e.detail !== 0){
+      const box = btn.getBoundingClientRect();
+      side = e.clientX < box.left + box.width / 2 ? 'major' : 'minor';
+    }
     // выбор аккорда выключает "Голосоведение"
     if(vlPairOnFlag && typeof vlSetPairOn === 'function') vlSetPairOn(false, true);
     // выбор аккорда включает категорию "Аккорды" ("Ступени тональности" выключаются)
@@ -16558,8 +16649,11 @@ document.querySelectorAll('#level2TypeButtons .ringBtn[data-chordtype]').forEach
       // лишь запоминается в level3ModeTypes на случай возврата.
       l3SetFamily('chords');
       level3ChordTypes.add(type);
+      l3SetSide(type, side);
     } else {
-      if(level3ChordTypes.has(type)){
+      if(level3ChordTypes.has(type) && side && side !== l3SideOf(type)){
+        l3SetSide(type, side);       // другая половина — меняется только сторона
+      } else if(level3ChordTypes.has(type)){
         if(level3ChordTypes.size === 1) return; // хотя бы один тип должен остаться выбранным
         // "Выбрать тональность": должен остаться хотя бы один доступный тип,
         // от которого на выбранных нотах выпадает аккорд
@@ -16570,6 +16664,7 @@ document.querySelectorAll('#level2TypeButtons .ringBtn[data-chordtype]').forEach
         level3ChordTypes.delete(type);
       } else {
         level3ChordTypes.add(type);
+        l3SetSide(type, side);
       }
     }
     updateLevel3ChordButtonsActive();
@@ -16808,10 +16903,11 @@ function getChordAccAliasesL3(ring, index, chordType, inversion, schemeRing){
 // в любом режиме, не только в "с бемолями\\диезами"
 function l3AltFifthAliases(ring, index, chordType, map, schemeRing){
   if(l3NameMode) return map;
-  // схема на минорном кольце — тоника и квинта берутся с этого кольца
-  if(schemeRing === 'minor' && ring !== 'minor'){
-    const pc = majorsSemitone[index];
-    ring = 'minor'; index = minorsSemitone.indexOf(pc);
+  // тоника и квинта берутся с кольца выбранной схемы
+  if((schemeRing === 'minor' || schemeRing === 'major') && ring !== schemeRing){
+    const pc = (ring === 'minor' ? minorsSemitone : majorsSemitone)[index];
+    ring = schemeRing;
+    index = (ring === 'minor' ? minorsSemitone : majorsSemitone).indexOf(pc);
   }
   const c = altFifthCell(chordType, ring, index);
   if(!c) return map;
@@ -16821,9 +16917,9 @@ function l3AltFifthAliases(ring, index, chordType, map, schemeRing){
 }
 // Ответ мышью принимается по схемам ОБОИХ кругов, где бы ни была выбрана
 // тоника: ячейки со знаком из схемы от мажорного и от минорного круга
-function l3BothRingsAliases(ring, index, chordType, inversion){
+function l3BothRingsAliases(ring, index, chordType, inversion, shownRing){
   const out = new Map();
-  ['major','minor'].forEach(sr=>{
+  (shownRing === 'major' ? ['minor','major'] : ['major','minor']).forEach(sr=>{
     const m = l3AltFifthAliases(ring, index, chordType,
       getChordAccAliasesL3(ring, index, chordType, inversion, sr), sr);
     if(m) m.forEach((a, k)=> out.set(k, a));
@@ -16889,19 +16985,10 @@ function l3RegisterAnswer(letter){
    остальных случаях предпочитается кольцо, на котором построен текущий
    аккорд/лад. */
 function l3CircleCellForLetter(letter){
+  const shown = l3SchemeCellForLetter(letter);   // аккорды
+  if(shown) return { ring: shown.ring, index: shown.index };
   const accCell = l3AccCellForLetter(letter);
   if(accCell) return { ring: accCell.ring, index: accCell.index };
-  if(currentL3 && currentL3.chordType){
-    // аккорды минорного наклонения — по схеме минорного кольца
-    // (см. L3_MINOR_SCHEME_TYPES), как и при ответе с MIDI
-    const positions = (L3_MINOR_SCHEME_TYPES.has(currentL3.chordType)
-        && l3MinorSchemePositions(currentL3.ring, currentL3.index, currentL3.chordType))
-      || getL3DegreePositions(currentL3.ring, currentL3.index, currentL3.chordType);
-    for(const pos of positions){
-      const cellLetter = rootOf((pos.ring === 'major' ? majors : minors)[pos.index]);
-      if(cellLetter === letter) return pos;
-    }
-  }
   if(currentL3 && currentL3.raiseAliases){
     for(const [cellKey, aliasLetter] of currentL3.raiseAliases){
       if(aliasLetter === letter){
@@ -18393,6 +18480,29 @@ let level3HintVisible = false;
 function renderLevel3Hint(){
   while(level3HintLayer.firstChild) level3HintLayer.removeChild(level3HintLayer.firstChild);
   if(!level3HintVisible || !currentL3 || practiceLevel !== 3 || l3NameMode) return;
+
+  // Аккорды: ненайденные ноты — только на ячейках выбранной схемы
+  if(currentL3.chordType && !currentL3.modeType){
+    (l3KeyboardSchemeCells(l3KeyboardSchemeRing()) || []).forEach(c=>{
+      if(currentL3.found.has(noteNames[c.pc])) return;
+      const minor = c.ring === 'minor';
+      const p = polar(CX, CY, minor ? LEVEL3_HINT_RADIUS_MINOR : LEVEL3_HINT_RADIUS_MAJOR, c.index * 30);
+      const t = el('text', {x:p.x, y:p.y, class:'level3HintLabel'});
+      const cellPc = (minor ? minorsSemitone : majorsSemitone)[c.index];
+      if(c.pc !== cellPc){
+        // изменённая нота на ячейке со знаком (напр. E♮ на ячейке E♭)
+        t.appendChild(document.createTextNode(noteDisplay(c.letter)));
+        const ts = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+        ts.setAttribute('class', 'accSign');
+        ts.textContent = c.sign || '';
+        t.appendChild(ts);
+      } else {
+        setNoteText(t, (minor ? minors : majors)[c.index].replace(/m$/, ''));
+      }
+      level3HintLayer.appendChild(t);
+    });
+    return;
+  }
 
   // Ячейки, клик по которым засчитывается как ДРУГАЯ нота (ячейка со
   // знаком ♯/♭/♮ и ячейка-заменитель гарм./мелод. минора): обычную
@@ -22982,10 +23092,22 @@ const HOTKEY_SHARP_PC = {
   KeyB: 0   // B# (= C)
 };
 
-/* "Режим бемоля": нажатие клавиши Space переводит систему в ожидание
-   следующей буквы-ноты; эта следующая нота трактуется как бемольная
-   (задаётся pitch class'ом, как и с диезами через Shift), после чего
-   режим сбрасывается обратно на натуральные ноты. */
+/* Бемоль: Alt + A–G (диез — Shift + A–G). Клавиша определяется по месту на
+   клавиатуре (e.code), поэтому раскладка не важна. Ctrl + Alt (так приходит
+   AltGr) бемолем не считается. */
+function isFlatCombo(e){
+  return e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !!HOTKEY_LETTER[e.code];
+}
+/* Alt + A–G не должны открывать адресную строку и меню браузера, а отпущенный
+   левый Alt — переводить фокус в меню. Системные сочетания (Alt + Tab,
+   Alt + F4) это не затрагивает. */
+window.addEventListener('keydown', e=>{
+  if(e.code === 'AltLeft' || isFlatCombo(e)) e.preventDefault();
+}, true);
+window.addEventListener('keyup', e=>{
+  if(e.code === 'AltLeft') e.preventDefault();
+}, true);
+
 const HOTKEY_FLAT_PC = {
   KeyA: 8,  // Ab
   KeyB: 10, // Bb
@@ -22995,19 +23117,6 @@ const HOTKEY_FLAT_PC = {
   KeyF: 4,  // Fb (= E)
   KeyG: 6   // Gb
 };
-
-let flatModePending = false;
-
-const flatModeBtn2 = document.getElementById('flatModeBtn2');
-function setFlatModePending(v){
-  flatModePending = v;
-  if(flatModeBtn2) flatModeBtn2.classList.toggle('active', v);
-}
-if(flatModeBtn2){
-  flatModeBtn2.addEventListener('click', ()=>{
-    setFlatModePending(true);
-  });
-}
 
 function clickWedgeByRing(ring, index){
   if(appMode === 'training'){
@@ -23040,12 +23149,7 @@ function handleNoteHotkeyLevel2(e){
   // нажатую букву именно там (см. notesExpectedCell()).
   const ring = notesExpectedCell(currentL2).ring;
 
-  if(flatModePending){
-    const letter = HOTKEY_LETTER[e.code];
-    // Клавиша не является буквой ноты — просто ждём дальше, режим не сбрасываем
-    if(!letter) return false;
-
-    setFlatModePending(false);
+  if(e.altKey){
     const pc = HOTKEY_FLAT_PC[e.code];
     if(pc === undefined) return false;
     const idx = (ring === 'major' ? majorsSemitone : minorsSemitone).indexOf(pc);
@@ -23074,9 +23178,10 @@ function handleNoteHotkeyLevel2(e){
 }
 
 function handleNoteHotkey(e){
-  // не мешаем сочетаниям типа Ctrl+C / Cmd+C / Alt+... — обрабатываем
-  // только "чистую" букву или Shift+букву (для диезов)
-  if(e.ctrlKey || e.metaKey || e.altKey) return false;
+  // не мешаем сочетаниям типа Ctrl+C / Cmd+C — обрабатываем только "чистую"
+  // букву, Shift+букву (диез) и Alt+букву (бемоль)
+  if(e.ctrlKey || e.metaKey) return false;
+  if(e.altKey && !isFlatCombo(e)) return false;
 
   // Практика 1 — горячие клавиши нот полностью отключены
   if(appMode === 'practice' && practiceLevel === 1) return false;
@@ -23091,11 +23196,10 @@ function handleNoteHotkey(e){
   if(appMode === 'practice' && practiceLevel === 3 && !l3NameMode && currentL3
      && currentL3.chordType && !currentL3.modeType){
     let pc;
-    if(flatModePending) pc = HOTKEY_FLAT_PC[e.code];
+    if(e.altKey) pc = HOTKEY_FLAT_PC[e.code];
     else if(e.shiftKey) pc = HOTKEY_SHARP_PC[e.code];
     else if(HOTKEY_LETTER[e.code]) pc = majorsSemitone[majors.indexOf(HOTKEY_LETTER[e.code])];
     if(pc !== undefined && l3KeyboardAnswer(pc)){
-      if(flatModePending) setFlatModePending(false);
       return true;
     }
   }
@@ -23105,11 +23209,10 @@ function handleNoteHotkey(e){
   if(appMode === 'practice' && practiceLevel === 3 && !l3NameMode && currentL3
      && currentL3.modeType){
     let pc;
-    if(flatModePending) pc = HOTKEY_FLAT_PC[e.code];
+    if(e.altKey) pc = HOTKEY_FLAT_PC[e.code];
     else if(e.shiftKey) pc = HOTKEY_SHARP_PC[e.code];
     else if(HOTKEY_LETTER[e.code]) pc = majorsSemitone[majors.indexOf(HOTKEY_LETTER[e.code])];
     if(pc === undefined) return false;
-    if(flatModePending) setFlatModePending(false);
     // кольцо — то, на котором построен лад вопроса
     const ring = currentL3.ring === 'minor' ? 'minor' : 'major';
     const idx = (ring === 'major' ? majorsSemitone : minorsSemitone).indexOf(pc);
@@ -23119,12 +23222,7 @@ function handleNoteHotkey(e){
     return true;
   }
 
-  if(flatModePending){
-    const letter = HOTKEY_LETTER[e.code];
-    // Клавиша не является буквой ноты — просто ждём дальше, режим не сбрасываем
-    if(!letter) return false;
-
-    setFlatModePending(false);
+  if(e.altKey){
     const pc = HOTKEY_FLAT_PC[e.code];
     if(pc === undefined) return false;
 
@@ -23197,11 +23295,11 @@ document.addEventListener('keydown', (e)=>{
   // буквы нот (с Shift — диез) здесь ничего не делают
   if(appMode === 'practice' && practiceLevel === 3 && l3DegreeMode){
     if(e.code === 'Space'){ e.preventDefault(); return; }
-    if(HOTKEY_LETTER[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey){ e.preventDefault(); return; }
+    if(HOTKEY_LETTER[e.code] && !e.ctrlKey && !e.metaKey){ e.preventDefault(); return; }
   }
   if(e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey &&
      !(appMode === 'practice' && practiceLevel === 1)){
-    setFlatModePending(true);
+    // пробел не прокручивает страницу и не нажимает кнопку в фокусе
     e.preventDefault();
     return;
   }
@@ -23388,46 +23486,15 @@ function getL3DegreePositions(ring, tonicIndex, type){
 // по нажатой MIDI pitch class находит нужную (правильную) ячейку среди
 // ступеней ТЕКУЩЕГО загаданного аккорда Практики 3 — или null, если такой
 // pitch class в аккорде нет (нота неправильная)
-// Аккорды минорного наклонения при ответе с клавиатуры ПК / MIDI
-// отмечаются на круге по схеме МИНОРНОГО кольца из "Обучения" (все ноты
-// рядом), даже если тоника вопроса взята с мажорного кольца.
-// Напр. Cm7: Cm, Gm, E♭, B♭; Cm9: + Dm; Am m(add9): Am, C, Em, Bm.
-const L3_MINOR_SCHEME_TYPES = new Set([
-  'min7', 'mmaj7',
-  'm9', 'mmaj9', 'madd9',
-  'madd11', 'm11', 'mmaj11',
-  'm13', 'mmaj13'
-]);
-// Ячейки берутся ровно те же, что "Обучение" красит для этого аккорда с
-// тоникой на минорном кольце (та же функция, что и в режиме "Назови
-// аккорд/лад"), — так ответ на клавиатуре всегда совпадает со схемой,
-// которую пользователь учил в "Обучении".
-function l3MinorSchemePositions(ring, tonicIndex, type){
-  const j = ring === 'minor' ? tonicIndex : minorsSemitone.indexOf(majorsSemitone[tonicIndex]);
-  if(j === -1) return null;
-  let keys;
-  try{
-    keys = l3NameChordCells(type, 'minor', j);
-  }catch(e){
-    keys = null;
-  }
-  if(!keys || !keys.length) return null;
-  return keys.map(k=>{
-    const dash = k.lastIndexOf('-');
-    return { ring: k.slice(0, dash), index: parseInt(k.slice(dash + 1)) };
-  });
-}
-
 /* Схема ответа во вкладке "Аккорды/Лады" (аккорды) — ОДНА для мыши и
-   для клавиатуры ПК / MIDI: аккорд всегда строится от тоники на
-   МАЖОРНОМ кольце (C минор — от C, а не от Cm), ячейки — по выбранной
+   для клавиатуры ПК / MIDI: аккорд строится от тоники на кольце schemeRing
+   (половина кнопки типа аккорда), ячейки — по выбранной
    схеме ("С бемолями\диезами" или "Правильно") и обращению, как в
    "Обучении".
    Возвращает [{ ring, index, pc, letter, sign }] (pc — настоящая высота
    ноты; у ячейки со знаком она отличается от ноты самой ячейки) или null. */
 /* schemeRing — на каком кольце стоит тоника, от которой строится схема:
-   'major' (по умолчанию, C) или 'minor' (Cm — выбрано колесом Pitch Bend
-   на MIDI-клавиатуре). Ноты аккорда те же, меняется только схема — ровно
+   'major' (по умолчанию, C) или 'minor' (Cm). Ноты аккорда те же, меняется только схема — ровно
    как в "Обучении" при нажатии тоники на этом кольце. */
 function l3SchemeCellsFor(ring, tonicIndex, chordType, inversion, schemeRing){
   if(!chordType) return null;
@@ -23465,11 +23532,8 @@ function l3KeyboardSchemeCells(schemeRing){
    вкладке "Аккорды/Лады"). Верная нота — вспышка на её ячейке схемы
    (l3KeyboardSchemeCells), неверная — красная вспышка на мажорном
    кольце. Возвращает true, если нажатие обработано. */
-function l3KeyboardAnswer(pc, schemeRing){
-  // Кольцо зафиксировано колесом Pitch Bend — схема от него, иначе — по
-  // вопросу и выбранным нотам (см. l3KeyboardSchemeRing).
-  const sRing = (schemeRing === 'major' || schemeRing === 'minor')
-    ? schemeRing : l3KeyboardSchemeRing();
+function l3KeyboardAnswer(pc){
+  const sRing = l3KeyboardSchemeRing();
   const cells = l3KeyboardSchemeCells(sRing);
   if(!cells) return false;
   const letter = rootOf(noteNames[pc]);
@@ -23487,36 +23551,6 @@ function l3KeyboardAnswer(pc, schemeRing){
   flashWedge(sRing, wrongIdx, FLASH_RED, 300);
   errStatsWrong('l3', errL3Label());
   return true;
-}
-
-function findL3PositionForPc(pc){
-  if(!currentL3) return null;
-  // "с бемолями\диезами": изменённая нота — на своей ячейке со знаком
-  if(currentL3.accAliases){
-    for(const [cellKey, a] of currentL3.accAliases){
-      if(a.pc === pc){
-        const dash = cellKey.lastIndexOf('-');
-        return { ring: cellKey.slice(0, dash), index: parseInt(cellKey.slice(dash + 1)) };
-      }
-    }
-  }
-  let ring = currentL3.ring, index = currentL3.index;
-  // Все аккорды, кроме минорного трезвучия, m7 и m9, отмечаются по схеме
-  // мажорного кольца (как в "Обучении"), даже если тоника взята с
-  // минорного кольца (когда на круге выбраны только минорные ноты).
-  if(currentL3.chordType && currentL3.chordType !== 'triad'
-     && !L3_MINOR_SCHEME_TYPES.has(currentL3.chordType) && ring === 'minor'){
-    const majIdx = majorsSemitone.indexOf(minorsSemitone[index]);
-    if(majIdx !== -1){ ring = 'major'; index = majIdx; }
-  }
-  const positions = (L3_MINOR_SCHEME_TYPES.has(currentL3.chordType)
-      && l3MinorSchemePositions(ring, index, currentL3.chordType))
-    || getL3DegreePositions(ring, index, currentL3.chordType);
-  for(const pos of positions){
-    const semi = (pos.ring === 'major' ? majorsSemitone : minorsSemitone)[pos.index];
-    if(semi === pc) return pos;
-  }
-  return null;
 }
 
 // Переключатель мажорного/минорного кольца колесом Pitch Bend на MIDI-
@@ -23601,12 +23635,11 @@ function handleMidiNoteInner(pc){
   // без обычного цикла мажор<->минор. Если нота НЕ входит в аккорд —
   // ничего не делаем здесь, и ниже срабатывает прежнее (мажор<->минор
   // циклом) поведение, как и раньше.
-  // Колесо Pitch Bend выбирает кольцо тоники: вверх — мажорное (C),
-  // вниз — минорное (Cm); по умолчанию мажорное. Выбор только в памяти,
-  // после перезагрузки снова мажорное.
+  // Аккорды: круг показа задаёт только половина кнопки типа аккорда,
+  // колесо Pitch Bend здесь не действует.
   if(appMode === 'practice' && practiceLevel === 3
      && currentL3 && currentL3.chordType && !currentL3.modeType){
-    if(l3KeyboardAnswer(pc, midiPitchbendRingLock)) return;
+    if(l3KeyboardAnswer(pc)) return;
   }
 
   // Pitch Bend отклонён от центра — кольцо зафиксировано, обычный цикл
@@ -23658,8 +23691,10 @@ function handleMidiNoteInner(pc){
 }
 
 /* =========================================================
-   "Аккорды/Лады", аккорды, ответ с MIDI-клавиатуры: ноты проверяются
-   все вместе, снизу вверх (по высоте), порядок нажатия не важен.
+   "Аккорды/Лады", аккорды, ответ с MIDI-клавиатуры. Аккорд можно сыграть
+   целиком или по одной ноте. Ноты, нажатые или удерживаемые вместе,
+   проверяются снизу вверх (по высоте), порядок нажатия не важен. По одной
+   (отпуская предыдущую) — по порядку, как с клавиатуры ПК.
    Проверка — через L3_MIDI_CHORD_DELAY_MS после последнего нажатия;
    каждое новое нажатие продлевает ожидание. Проверяются все зажатые
    сейчас ноты (и нажатые за время ожидания, даже если уже отпущены).
@@ -23693,21 +23728,37 @@ function l3MidiNoteOff(noteNum){
 function l3MidiChordFlush(){
   l3MidiTimer = null;
   const notes = new Set([...l3MidiHeld, ...l3MidiBatch]);
+  const fresh = Array.from(l3MidiBatch).sort((a, b) => a - b);   // только что нажатые
   l3MidiBatch.clear();
   if(!notes.size || !l3MidiChordModeActive() || currentL3.done) return;
-  l3MidiChordEvaluate(Array.from(notes).sort((a, b) => a - b));
+  l3PickClose();
+  l3MidiChordEvaluate(Array.from(notes).sort((a, b) => a - b), fresh);
 }
-function l3MidiChordEvaluate(sorted){
+function l3MidiChordEvaluate(sorted, fresh){
   const order = currentL3.order;
-  const sRing = (midiPitchbendRingLock === 'major' || midiPitchbendRingLock === 'minor')
-    ? midiPitchbendRingLock : l3KeyboardSchemeRing();
+  const sRing = l3KeyboardSchemeRing();
   const cells = l3KeyboardSchemeCells(sRing) || [];
   const wrongPcs = [];
-  let allOk = sorted.length === order.length;
-  sorted.forEach((n, i)=>{
+  const letterOf = n => rootOf(noteNames[n % 12]);
+  // уже засчитанные ноты — всегда начало порядка (order) без пропусков
+  const done = currentL3.found.size;
+  // 1) всё зажатое — это аккорд с самой нижней ноты (весь или его начало)
+  const fromBottom = sorted.every((n, i)=> order[i] === letterOf(n));
+  // 2) иначе — только что нажатые продолжают уже засчитанные (по одной,
+  //    отпуская предыдущую). Ещё удерживаемые прежние ноты должны быть
+  //    ниже новых; новый аккорд целиком проверяется с самой нижней ноты.
+  let list = sorted, start = 0;
+  if(!fromBottom && done > 0 && fresh && fresh.length && fresh.length < order.length
+     && !(fresh.length > 1 && letterOf(fresh[0]) === order[0])
+     && sorted.every(n => fresh.includes(n) || n < fresh[0])){
+    list = fresh; start = done;
+  }
+  let allOk = true;
+  let prefix = start;   // сколько нот от начала порядка верны без пропусков
+  list.forEach((n, i)=>{
     const pc = n % 12;
-    const letter = rootOf(noteNames[pc]);
-    const ok = order[i] === letter;
+    const letter = letterOf(n);
+    const ok = order[start + i] === letter;
     const color = ok ? FLASH_GREEN : FLASH_RED;
     const cell = cells.find(c => c.pc === pc);
     if(cell){
@@ -23716,18 +23767,19 @@ function l3MidiChordEvaluate(sorted){
       const idx = (sRing === 'minor' ? minorsSemitone : majorsSemitone).indexOf(pc);
       if(idx !== -1) flashWedge(sRing, idx, color, 300);
     }
-    if(ok) currentL3.found.add(letter);
-    else { allOk = false; wrongPcs.push(pc); }
+    if(!ok){ allOk = false; wrongPcs.push(pc); }
+    else if(prefix === start + i) prefix++;
   });
+  for(let i = 0; i < prefix; i++) currentL3.found.add(order[i]);
   renderLevel3Hint();
   if(typeof updateL3Piano === 'function') updateL3Piano();
   wrongPcs.forEach(pc => flashL3PianoKeyByMidiPc(pc, FLASH_RED));
-  if(allOk){
+  if(!allOk){
+    errStatsWrong('l3', errL3Label());
+  } else if(currentL3.found.size === order.length){
     errStatsOk('l3');
     currentL3.done = true;
     setTimeout(pickNewChordL3, 450);
-  } else {
-    errStatsWrong('l3', errL3Label());
   }
 }
 
@@ -25095,7 +25147,7 @@ function pressChordHotkeyByOrderIndex(orderIdx){
   return false;
 }
 
-// отдельный от flatModePending флаг: пробел был нажат, чтобы следующая
+// пробел был нажат, чтобы следующая
 // цифра выбрала аккорд №11-20 ("вторая страница" списка типов).
 let chordHotkeySpacePending = false;
 
@@ -25116,9 +25168,8 @@ document.addEventListener('keydown', (e)=>{
   if(!inChordHotkeyMode) return;
 
   if(e.code === 'Space'){
-    // сам пробел не трогаем/не preventDefault здесь — общий обработчик
-    // пробела (режим бемоля для буквенных хоткеев нот) отрабатывает
-    // как раньше; просто дополнительно взводим свой флаг.
+    // сам пробел здесь не preventDefault — это делает общий обработчик
+    // горячих клавиш; тут только взводим свой флаг.
     // В "Ступенях тональности" пробел не используется — только цифры 1–5.
     if(!(appMode === 'practice' && practiceLevel === 3 && l3DegreeMode)) chordHotkeySpacePending = true;
     return;
@@ -25866,13 +25917,11 @@ function ivAnswerPc(pc, src){
   notesInstrFlash(pc, false);
 }
 
-// буквы A–G (Shift — диез, Пробел перед буквой — бемоль)
+// буквы A–G (Shift — диез, Alt — бемоль)
 function ivHandleLetterHotkey(e){
   if(notesIvName) return false;
   let pc;
-  if(flatModePending){
-    if(!HOTKEY_LETTER[e.code]) return false;
-    setFlatModePending(false);
+  if(e.altKey){
     pc = HOTKEY_FLAT_PC[e.code];
   } else if(e.shiftKey){
     pc = HOTKEY_SHARP_PC[e.code];
@@ -26108,7 +26157,7 @@ function ivToggleTonic(i){
    "Клик мыши": в центре название ноты — нужно нажать её клавишу мышью.
    "На MIDI/ПК клавиатуре": названия нет, клавиша ноты подсвечена —
    нужно нажать эту ноту на клавиатуре ПК (буквы A–G, Shift — диез,
-   Пробел перед буквой — бемоль) или на MIDI-клавиатуре.
+   Alt — бемоль) или на MIDI-клавиатуре.
    Вопросы — только из нот, выбранных в "Выберите ноты" этой категории
    (кнопки в виде клавиатуры; у чёрной клавиши одна кнопка "C♯ / D♭",
    в центре пишутся оба названия).
@@ -26426,12 +26475,10 @@ function begAnswerPc(pc, src){
   errStatsWrong('notes', begQ.name);
 }
 
-// буквы A–G (Shift — диез, Пробел перед буквой — бемоль)
+// буквы A–G (Shift — диез, Alt — бемоль)
 function begHandleLetterHotkey(e){
   let pc;
-  if(flatModePending){
-    if(!HOTKEY_LETTER[e.code]) return false;
-    setFlatModePending(false);
+  if(e.altKey){
     pc = HOTKEY_FLAT_PC[e.code];
   } else if(e.shiftKey){
     pc = HOTKEY_SHARP_PC[e.code];
@@ -27464,6 +27511,9 @@ if(circleIsFirstLaunch){
       : schemeKind === 'piano' ? buildPianoNotesView()            // ноты на клавиатуре (1 октава)
       : buildInstrNotesView(schemeKind));
     schemePopup.classList.toggle('pianoNotesPopup', schemeKind === 'piano');
+    // окно у "Показывать клавиатуру" накрывает круг и может накрыть сам значок:
+    // мышь и перо проходят сквозь него, иначе "ушли со значка" в миг открытия
+    schemePopup.style.pointerEvents = (schemeKind === 'piano' && schemeLastPointer !== 'touch') ? 'none' : '';
     schemePopup.style.display = 'block';
     // по центру экрана
     schemePopup.style.left = '0px'; schemePopup.style.top = '0px';
@@ -27508,6 +27558,9 @@ if(circleIsFirstLaunch){
   // окно открывается при наведении на "?" (закрывается как раньше: повторный
   // клик, клик мимо, Esc); клик сразу после наведения окно не закрывает
   var schemeHoverAt = 0;
+  var schemeLastPointer = 'mouse';   // чем нажали последний раз
+  document.addEventListener('pointerdown', function(e){ schemeLastPointer = e.pointerType; }, true);
+  document.addEventListener('pointerover', function(e){ schemeLastPointer = e.pointerType; }, true);
   // "?" у "Показать гриф": окно с грифом — только когда галка "Показать
   // гриф" стоит (пункт меню не активен — окно не открывается)
   function schemeIconInactive(icon){
@@ -27528,8 +27581,20 @@ if(circleIsFirstLaunch){
     if(!icon) return;
     if(typeof isMobileLayout === 'function' && isMobileLayout()) return;
     if(schemeIconInactive(icon)) return;
-    if(schemeIcon === icon){ if(Date.now() - schemeHoverAt > 700) closeScheme(); }
+    if(schemeIcon === icon){
+      // у "Показывать клавиатуру" клик мышью или пером окно не закрывает
+      if(icon.id === 'trainPianoNotesIcon' && schemeLastPointer !== 'touch') return;
+      if(Date.now() - schemeHoverAt > 700) closeScheme();
+    }
     else openScheme(icon);
+  });
+  // "?" у "Показывать клавиатуру": мышь (или перо) ушла со значка — окно
+  // закрывается. Палец не в счёт: там окно открывается и закрывается нажатием
+  document.addEventListener('pointerout', function(e){
+    if(!schemeIcon || schemeIcon.id !== 'trainPianoNotesIcon') return;
+    if(e.pointerType === 'touch') return;
+    if(!schemeIcon.contains(e.target) || schemeIcon.contains(e.relatedTarget)) return;
+    closeScheme();
   });
   document.addEventListener('pointerdown', function(e){
     if(!schemeIcon) return;
@@ -28452,9 +28517,9 @@ Object.assign(I18N, {
   vlProgClear:   { ru:'Очистить', en:'Clear', zh:'清空' },
   vlProgOk:      { ru:'Готово', en:'Done', zh:'完成' },
   vlProgCancel:  { ru:'Отмена', en:'Cancel', zh:'取消' },
-  tipVlProg: { ru:'Правый кружок — следующий аккорд прогрессии, после последнего снова первый. Прогрессия и кнопка «Выбрать прогрессию» — над кружками. Обращения рассчитываются сами.\n\nС галкой «Выбрать тональность» — готовые прогрессии лада и свои; без неё — только свои.\n\nСвоя прогрессия — схема как в «Обучении»: последний аккорд в центре, вокруг — аккорды, в которые можно перейти; Мажор и Минор — первый уровень, остальные нажатые виды — вторым уровнем от аккорда с тем же корнем. Цвет — сколько нот сдвигается: зелёный — 1, голубой — 2, серый — 3, фиолетовый — 4. Буквы C–B на клавиатуре — аккорд с этим корнем (Shift — диез, пробел перед буквой — бемоль); цифры 1–7 на клавиатуре или белые клавиши C–B на MIDI — ступени 1–7 (без тональности на MIDI — аккорд с этим корнем); Backspace или любая чёрная клавиша MIDI — стереть последний; Enter — готово; Esc — отмена. Своя прогрессия не сохраняется после перезагрузки страницы.\n\nВ прогрессии не учитываются «Изменяемое количество нот…» и ноты на круге «Выберите тонику аккорда/лада».',
-    en:'The right circle is the next chord of the progression; after the last one it starts again. The progression and the “Choose a progression” button are above the circles. Inversions are calculated automatically.\n\nWith “Choose key” checked — preset progressions of the mode and custom ones; without it — custom only.\n\nCustom progression — a map as in “Training”: the last chord in the center, around it — chords you can move to; Major and Minor are the first level, the other pressed kinds hang as a second level from the chord with the same root. Color — how many notes move: green — 1, blue — 2, grey — 3, purple — 4. Letters C–B on the keyboard — the chord with that root (Shift — sharp, Space before the letter — flat); digits 1–7 or white keys C–B on MIDI — degrees 1–7 (without a key, on MIDI — the chord with that root); Backspace or any black MIDI key — erase the last one; Enter — done; Esc — cancel. A custom progression is not kept after the page is reloaded.\n\nIn a progression, “Number of notes that change…” and the notes on the “Choose the tonic” circle are not used.',
-    zh:'右边的圆是和弦进行的下一个和弦，最后一个之后从头开始。和弦进行和“选择和弦进行”按钮在圆的上方。转位自动计算。\n\n勾选“选择调性”时——该调式的预设和弦进行和自定义；不勾选——只有自定义。\n\n自定义——与“学习”中相同的图：最后一个和弦在中心，周围是可以进行到的和弦；大三和小三为第一层，其余按下的种类作为第二层挂在同根音和弦上。颜色表示移动的音数：绿——1，蓝——2，灰——3，紫——4。键盘字母C–B——该根音的和弦（Shift——升号，字母前按空格——降号）；数字1–7或MIDI白键C–B——音级1–7（无调性时MIDI——该根音的和弦）；Backspace或任一MIDI黑键——删除最后一个；Enter——完成；Esc——取消。重新加载页面后不保留。\n\n和弦进行中不使用“变化的音数…”和“选择主音”圆上的音。' }
+  tipVlProg: { ru:'Правый кружок — следующий аккорд прогрессии, после последнего снова первый. Прогрессия и кнопка «Выбрать прогрессию» — над кружками. Обращения рассчитываются сами.\n\nС галкой «Выбрать тональность» — готовые прогрессии лада и свои; без неё — только свои.\n\nСвоя прогрессия — схема как в «Обучении»: последний аккорд в центре, вокруг — аккорды, в которые можно перейти; Мажор и Минор — первый уровень, остальные нажатые виды — вторым уровнем от аккорда с тем же корнем. Цвет — сколько нот сдвигается: зелёный — 1, голубой — 2, серый — 3, фиолетовый — 4. Буквы C–B на клавиатуре — аккорд с этим корнем (Shift — диез, Alt — бемоль); цифры 1–7 на клавиатуре или белые клавиши C–B на MIDI — ступени 1–7 (без тональности на MIDI — аккорд с этим корнем); Backspace или любая чёрная клавиша MIDI — стереть последний; Enter — готово; Esc — отмена. Своя прогрессия не сохраняется после перезагрузки страницы.\n\nВ прогрессии не учитываются «Изменяемое количество нот…» и ноты на круге «Выберите тонику аккорда/лада».',
+    en:'The right circle is the next chord of the progression; after the last one it starts again. The progression and the “Choose a progression” button are above the circles. Inversions are calculated automatically.\n\nWith “Choose key” checked — preset progressions of the mode and custom ones; without it — custom only.\n\nCustom progression — a map as in “Training”: the last chord in the center, around it — chords you can move to; Major and Minor are the first level, the other pressed kinds hang as a second level from the chord with the same root. Color — how many notes move: green — 1, blue — 2, grey — 3, purple — 4. Letters C–B on the keyboard — the chord with that root (Shift — sharp, Alt — flat); digits 1–7 or white keys C–B on MIDI — degrees 1–7 (without a key, on MIDI — the chord with that root); Backspace or any black MIDI key — erase the last one; Enter — done; Esc — cancel. A custom progression is not kept after the page is reloaded.\n\nIn a progression, “Number of notes that change…” and the notes on the “Choose the tonic” circle are not used.',
+    zh:'右边的圆是和弦进行的下一个和弦，最后一个之后从头开始。和弦进行和“选择和弦进行”按钮在圆的上方。转位自动计算。\n\n勾选“选择调性”时——该调式的预设和弦进行和自定义；不勾选——只有自定义。\n\n自定义——与“学习”中相同的图：最后一个和弦在中心，周围是可以进行到的和弦；大三和小三为第一层，其余按下的种类作为第二层挂在同根音和弦上。颜色表示移动的音数：绿——1，蓝——2，灰——3，紫——4。键盘字母C–B——该根音的和弦（Shift——升号，Alt——降号）；数字1–7或MIDI白键C–B——音级1–7（无调性时MIDI——该根音的和弦）；Backspace或任一MIDI黑键——删除最后一个；Enter——完成；Esc——取消。重新加载页面后不保留。\n\n和弦进行中不使用“变化的音数…”和“选择主音”圆上的音。' }
 });
 const INV_SHORT = { ru:['Осн.','1-е','2-е','3-е'], en:['Root','1st','2nd','3rd'], zh:['原位','一转','二转','三转'] };
 const invShort = i => (INV_SHORT[appLang] || INV_SHORT.ru)[i] || String(i);
@@ -31229,32 +31294,30 @@ window.addEventListener('resize', ()=>vlLayout());
 })();
 
 /* ===================== КЛАВИАТУРА ПК И MIDI =====================
-   A–G — нота (Shift — диез, пробел перед буквой — бемоль).
+   A–G — нота (Shift — диез, Alt — бемоль).
    "Обучение": M , . / — обращения. "Аккорды/Лады": Z / Я — правильные
    ноты на клавиатуре. "Обучение" с тональностью: 1–7 — аккорд ступени.
    Остальные цифры и стрелки в "Голосоведении" ничего не делают. */
 const LETTER_KEYS = { KeyC:0, KeyD:2, KeyE:4, KeyF:5, KeyG:7, KeyA:9, KeyB:11 };
 const INV_KEYS = { KeyM:0, Comma:1, Period:2, Slash:3 };
-let flatPending=false;
 window.addEventListener('keydown', e=>{
   // экран выбора прогрессии: буквы C–B, цифры 1–7, Backspace, Enter, Esc; остальные клавиши ничего не делают
   if(progWinIsOpen()){
-    if(e.ctrlKey || e.metaKey || e.altKey) return;
+    if(e.ctrlKey || e.metaKey) return;
+    if(e.altKey && !(LETTER_KEYS[e.code]!==undefined && !e.shiftKey)) return;
     // Shift + F10 — открыть/закрыть настройки, как и везде (как правая кнопка мыши)
     if(e.key==='F10' && e.shiftKey) return;
     // курсор в поле ввода (напр. "Скорость анимации, мс") — цифры пишутся в поле
     const fa=document.activeElement;
     if(fa && ((fa.tagName==='INPUT' && fa.type!=='checkbox') || fa.tagName==='TEXTAREA' || fa.tagName==='SELECT' || fa.isContentEditable)) return;
     const m=/^(?:Digit|Numpad)([1-7])$/.exec(e.code);
-    if(m){ flatPending=false; if(!e.repeat) progAddDeg(+m[1]); }
-    // C–B — аккорд с этой тоникой (Shift — диез, пробел перед буквой — бемоль)
-    else if(e.code==='Space') flatPending=true;
+    if(m){ if(!e.repeat) progAddDeg(+m[1]); }
+    // C–B — аккорд с этой тоникой (Shift — диез, Alt — бемоль)
     else if(LETTER_KEYS[e.code]!==undefined){
       if(!e.repeat){
-        const pc=(LETTER_KEYS[e.code] + (e.shiftKey?1:0) - (flatPending?1:0) + 12)%12;
+        const pc=(LETTER_KEYS[e.code] + (e.shiftKey?1:0) - (e.altKey?1:0) + 12)%12;
         progAddRoot(pc);
       }
-      flatPending=false;
     }
     else if(e.code==='Backspace') progBack();
     else if(e.code==='Enter' || e.code==='NumpadEnter'){ if(!e.repeat) progChoose('custom'); }
@@ -31269,16 +31332,16 @@ window.addEventListener('keydown', e=>{
   }
   const tr=vlTrainActive(), pr=vlPairActive();
   if(!tr && !pr) return;
-  if(e.ctrlKey || e.metaKey || e.altKey) return;
+  if(e.ctrlKey || e.metaKey) return;
+  if(e.altKey && !(LETTER_KEYS[e.code]!==undefined && !e.shiftKey)) return;
   const a=document.activeElement;
   if(a && ((a.tagName==='INPUT' && a.type!=='checkbox') || a.tagName==='TEXTAREA' || a.tagName==='SELECT' || a.isContentEditable)) return;
   const code=e.code;
   let handled=false;
-  if(code==='Space'){ flatPending=true; handled=true; }
+  if(code==='Space'){ handled=true; }
   else if(LETTER_KEYS[code]!==undefined){
     if(!e.repeat){
-      const pc=(LETTER_KEYS[code] + (e.shiftKey?1:0) - (flatPending?1:0) + 12)%12;
-      flatPending=false;
+      const pc=(LETTER_KEYS[code] + (e.shiftKey?1:0) - (e.altKey?1:0) + 12)%12;
       // "Обучение": буква — только тоника аккорда в центре
       if(tr) mapPickRoot(60+pc); else pressPairNote(null,'letter',pc);
     }
@@ -31292,7 +31355,7 @@ window.addEventListener('keydown', e=>{
   }
   // "Обучение" с тональностью: 1–7 — аккорд этой ступени в центре
   else if(tr && /^(Digit|Numpad)[1-7]$/.test(code) && TC.keyOn){
-    if(!e.repeat){ flatPending=false; mapPickRoot(60 + TE.keyScale().pcs[+code.slice(-1)-1]); }
+    if(!e.repeat){ mapPickRoot(60 + TE.keyScale().pcs[+code.slice(-1)-1]); }
     handled=true;
   }
   else if(/^(Digit|Numpad)\d$/.test(code) || code==='ArrowLeft' || code==='ArrowRight'){ handled=true; }

@@ -2179,6 +2179,80 @@
 </style>
 </head>
 <body data-theme="1">
+<script>
+/* Галка «По нажатию» в настройках: действие мышью и пером происходит сразу
+   при НАЖАТИИ, а не при отпускании. Без галки — по отпусканию. Палец — как раньше.
+   Браузер должен видеть перо именно как перо (в драйвере планшета включён
+   Windows Ink), иначе оно неотличимо от мыши. */
+// клик человека: настоящий или посланный сразу при касании пером
+function isUserClick(e){ return e.isTrusted || e.penPress === true; }
+(function initPenPress(){
+  let swallow = false;   // клик браузера при отрыве пера уже не нужен
+  let timer = 0;
+  // эти элементы работают как обычно (по отрыву)
+  const NATIVE = 'input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select, a[href]';
+  // сюда добавить то, что тоже должно остаться по отрыву;
+  // либо поставить элементу в разметке атрибут data-pen-release.
+  // «Подключить MIDI»: браузер может спросить разрешение — оставлено по настоящему нажатию
+  const KEEP_RELEASE = '[data-pen-release], #connectMidiBtn';
+
+  // окно, которое сейчас можно прокрутить протягиванием пера
+  function isScrollArea(t){
+    for(let n = t; n && n !== document.body && n !== document.documentElement; n = n.parentElement){
+      const c = getComputedStyle(n);
+      if(/(auto|scroll)/.test(c.overflowY) && n.scrollHeight > n.clientHeight + 1) return true;
+      if(/(auto|scroll)/.test(c.overflowX) && n.scrollWidth > n.clientWidth + 1) return true;
+    }
+    return false;
+  }
+
+  window.addEventListener('pointerdown', e=>{
+    clearTimeout(timer);
+    swallow = false;
+    // только левая кнопка мыши или касание кончиком пера (боковая кнопка приходит с другим номером кнопки).
+    // e.buttons и e.isPrimary намеренно не проверяются
+    if((e.pointerType !== 'pen' && e.pointerType !== 'mouse') || e.button !== 0) return;
+    const option = document.getElementById('actOnPressCheckbox');
+    if(!option || !option.checked) return;
+    const pointerType = e.pointerType;
+    // мобильный вид — так же, как isMobileView() в приложении
+    if(window.matchMedia && window.matchMedia('(max-width: 900px)').matches) return;
+    const t = e.target;
+    if(!t || !t.closest || t.closest(NATIVE) || t.closest(KEEP_RELEASE) || isScrollArea(t)) return;
+    const control = t.closest('button, label');
+    if(control && (control.disabled || (control.control && control.control.matches(NATIVE)))) return;
+    swallow = true;
+    const init = { bubbles:true, cancelable:true, composed:true, view:window, detail:1,
+      clientX:e.clientX, clientY:e.clientY, screenX:e.screenX, screenY:e.screenY,
+      ctrlKey:e.ctrlKey, shiftKey:e.shiftKey, altKey:e.altKey, metaKey:e.metaKey,
+      pointerType, pointerId:e.pointerId };
+    // после всех обработчиков самого касания
+    setTimeout(()=>{
+      const click = new PointerEvent('click', init);
+      click.penPress = true;
+      t.dispatchEvent(click);
+    }, 0);
+  }, true);
+
+  function release(e){
+    if(e.pointerType !== 'pen' && e.pointerType !== 'mouse') return;
+    // ЗВУК: браузер разрешает его включить только в момент отрыва пера.
+    // AudioContext приложения объявлен внутри основного скрипта, поэтому доступ через window.__penResumeAudio
+    try{ if(window.__penResumeAudio) window.__penResumeAudio(); }catch(err){}
+    clearTimeout(timer);
+    timer = setTimeout(()=>{ swallow = false; }, 400);
+  }
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+
+  window.addEventListener('click', e=>{
+    if(!swallow || !e.isTrusted || e.detail === 0) return;   // detail 0 — клик с клавиатуры
+    swallow = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+})();
+</script>
 
   <div class="app-layout">
 
@@ -2286,7 +2360,6 @@
           <button class="tab-btn" data-switch-level="frameNotes" data-i18n="switchNotes">Ноты</button>
           <button class="tab-btn active" data-switch-level="frameEar" data-i18n="switchEar">Слух</button>
         </div>
-
         <div class="nav-tabs" id="modeTabs">
           <button class="tab-btn active" data-mode="notes" data-i18n="tabNotes">Ноты</button>
           <button class="tab-btn" data-mode="intervals" data-i18n="tabIntervals">Интервалы</button>
@@ -2634,6 +2707,12 @@
 
         <!-- Тема, цвет ответа и названия нот — отдельной рамкой под «Вывод звука» -->
         <div class="settings-box" id="appearanceBox">
+          <label id="actOnPressRow" class="checkbox-row">
+            <input type="checkbox" id="actOnPressCheckbox">
+            <div class="custom-checkbox"></div>
+            <span class="checkbox-label" data-i18n="actOnPress">По нажатию</span>
+            <span class="info-icon" tabindex="0" aria-label="Подсказка">i<span class="info-tip tip-big" data-i18n="actOnPressTip"></span></span>
+          </label>
           <div class="theme-row">
             <span data-i18n="themeLabel">Тема:</span>
             <select id="themeSelect">
@@ -2805,6 +2884,8 @@ window.EAR_TRAINER_CONFIG = {
       midiOut: 'MIDI-выход',
       midiPressConnect: 'нажмите «Подключить MIDI»',
       connectMidi: 'Подключить MIDI',
+      actOnPress: 'По нажатию',
+      actOnPressTip: 'Если нажата, то ответ засчитывается по нажатию кнопки мыши/пера.',
       themeLabel: 'Тема:',
       theme1: 'Тёмная', theme2: 'Серо-жёлтая', theme3: 'Тёмно-синяя', theme4: 'Чёрно-оранжевая', theme5: 'Светлая',
       answerColorLabel: 'Цвет ответа:',
@@ -2955,6 +3036,8 @@ window.EAR_TRAINER_CONFIG = {
       midiOut: 'MIDI output',
       midiPressConnect: 'press "Connect MIDI"',
       connectMidi: 'Connect MIDI',
+      actOnPress: 'On press',
+      actOnPressTip: 'If checked, the answer is counted as soon as the mouse button / pen is pressed.',
       themeLabel: 'Theme:',
       theme1: 'Dark', theme2: 'Gray-Yellow', theme3: 'Dark Blue', theme4: 'Black-Orange', theme5: 'Light',
       answerColorLabel: 'Answer color:',
@@ -3105,6 +3188,8 @@ window.EAR_TRAINER_CONFIG = {
       midiOut: 'MIDI 输出',
       midiPressConnect: '请点击"连接 MIDI"',
       connectMidi: '连接 MIDI',
+      actOnPress: '按下时',
+      actOnPressTip: '勾选后，按下鼠标键/触控笔时即记录答案。',
       themeLabel: '主题：',
       theme1: '深色', theme2: '灰黄色', theme3: '深蓝色', theme4: '黑橙色', theme5: '浅色',
       answerColorLabel: '答案颜色：',
@@ -3371,7 +3456,6 @@ window.EAR_TRAINER_CONFIG = {
     if (lang !== 'ru' && lang !== 'en' && lang !== 'zh') return;
     applyLanguage(lang);
   };
-
   function applyLanguage(lang, opts) {
     if (window.__appBridgeSend) window.__appBridgeSend({ type: 'uiLang', lang: lang });
     opts = opts || {};
@@ -3502,6 +3586,7 @@ window.EAR_TRAINER_CONFIG = {
     showScore: true,
     listenMode: false,
     autoNextOnWrong: false,
+    actOnPress: false,
     bass1: false,
     bassSecond: false,
     bass2DegIntervals: null,
@@ -3594,6 +3679,8 @@ window.EAR_TRAINER_CONFIG = {
     if (listenCb) settingsCache.listenMode = listenCb.checked;
     const autoNextWrongCb = $('autoNextOnWrongCheckbox');
     if (autoNextWrongCb) settingsCache.autoNextOnWrong = autoNextWrongCb.checked;
+    const actOnPressCb = $('actOnPressCheckbox');
+    if (actOnPressCb) settingsCache.actOnPress = actOnPressCb.checked;
     const bass1Cb = $('bass1Checkbox');
     if (bass1Cb) settingsCache.bass1 = bass1Cb.checked;
     const bass2Cb = $('bass2Checkbox');
@@ -3612,6 +3699,8 @@ window.EAR_TRAINER_CONFIG = {
   }
 
   let audioCtx = null;
+  // для нажатия пером: включить звук в момент отрыва пера
+  window.__penResumeAudio = () => { if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume(); };
   let midiAccess = null;
   const instrumentCache = {};
   let soundfontLoaderPromise = null;
@@ -7450,6 +7539,12 @@ window.EAR_TRAINER_CONFIG = {
     if (autoNextOnWrongCb) {
       autoNextOnWrongCb.checked = settingsCache.autoNextOnWrong === true;
       autoNextOnWrongCb.addEventListener('change', () => { saveSettings(); });
+    }
+
+    const actOnPressBox = $('actOnPressCheckbox');
+    if (actOnPressBox) {
+      actOnPressBox.checked = settingsCache.actOnPress === true;
+      actOnPressBox.addEventListener('change', () => { saveSettings(); });
     }
 
     const settingsPositionCheckboxes = [...document.querySelectorAll('.settings-position-checkbox')];

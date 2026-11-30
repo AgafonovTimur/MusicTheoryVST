@@ -502,6 +502,10 @@
   #chordComplexityInfo{ width: 460px; max-width: 90vw; max-height: 90vh; font-size: 18px; line-height: 1.4; padding: 8px 10px; }
   .info-tooltip.hotkeys-tooltip{ width: 640px; max-width: 90vw; max-height: 90vh; font-size: 18px; line-height: 1.4; padding: 8px 10px; }
   body.mobile-mode .hotkeys-row{ display:none !important; }
+  /* галка «По нажатию» + значок (i); на телефоне не нужна (мыши и пера там нет) */
+  .act-on-press-row{ display:flex; align-items:center; gap:8px; }
+  #settingsPanel .act-on-press-row{ flex-direction:row; justify-content:flex-start; align-items:center; gap:8px; }
+  body.mobile-mode .act-on-press-row{ display:none !important; }
   .settings-position-options{ display: flex; flex-wrap: wrap; gap: 8px 14px; margin-left: 24px; }
   .settings-position-option{ display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
   #settingsPanel input, #settingsPanel select, #settingsPanel textarea{ user-select: text; }
@@ -2084,6 +2088,87 @@
 </style>
 </head>
 <body>
+<script>
+/* Галка «По нажатию» (настройки): действие происходит сразу при НАЖАТИИ кнопки
+   мыши или касании пером, а не при отжатии / отрыве. Галка выключена — всё по
+   отжатию. Палец работает как раньше.
+   Браузер должен видеть перо именно как перо (в драйвере планшета включён
+   Windows Ink), иначе оно неотличимо от мыши. */
+// клик человека: настоящий или посланный сразу при нажатии мышью / пером
+function isUserClick(e){ return e.isTrusted || e.penPress === true; }
+(function initPenPress(){
+  let swallow = false;   // клик браузера при отрыве пера уже не нужен
+  let timer = 0;
+  // эти элементы работают как обычно (по отрыву)
+  const NATIVE = 'input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select, a[href]';
+  // сюда добавить то, что тоже должно остаться по отрыву (см. шаг 3);
+  // либо поставить элементу в разметке атрибут data-pen-release
+  const KEEP_RELEASE = '[data-pen-release]';
+
+  // окно, которое сейчас можно прокрутить протягиванием пера
+  function isScrollArea(t){
+    for(let n = t; n && n !== document.body && n !== document.documentElement; n = n.parentElement){
+      const c = getComputedStyle(n);
+      if(/(auto|scroll)/.test(c.overflowY) && n.scrollHeight > n.clientHeight + 1) return true;
+      if(/(auto|scroll)/.test(c.overflowX) && n.scrollWidth > n.clientWidth + 1) return true;
+    }
+    return false;
+  }
+
+  function isOnScrollbar(t, e){
+    if(!/(auto|scroll)/.test(getComputedStyle(t).overflow)) return false;
+    return (t.offsetWidth > t.clientWidth && e.offsetX >= t.clientWidth) ||
+           (t.offsetHeight > t.clientHeight && e.offsetY >= t.clientHeight);
+  }
+
+  window.addEventListener('pointerdown', e=>{
+    clearTimeout(timer);
+    swallow = false;
+    if(!window.__ntActOnPress) return;   // галка «По нажатию»
+    // только левая кнопка мыши / касание кончиком пера (боковая кнопка — другой номер).
+    // e.buttons и e.isPrimary намеренно не проверяются
+    if((e.pointerType !== 'pen' && e.pointerType !== 'mouse') || e.button !== 0) return;
+    if(document.body.classList.contains('mobile-mode')) return;
+    const t = e.target;
+    if(!t || !t.closest || t.closest(NATIVE) || t.closest(KEEP_RELEASE)) return;
+    // протягиванием прокручивает только перо; у мыши пропускаем лишь саму полосу прокрутки
+    if(e.pointerType === 'pen' ? isScrollArea(t) : isOnScrollbar(t, e)) return;
+    const control = t.closest('button, label');
+    if(control && (control.disabled || (control.control && control.control.matches(NATIVE)))) return;
+    swallow = true;
+    const init = { bubbles:true, cancelable:true, composed:true, view:window, detail:1,
+      clientX:e.clientX, clientY:e.clientY, screenX:e.screenX, screenY:e.screenY,
+      ctrlKey:e.ctrlKey, shiftKey:e.shiftKey, altKey:e.altKey, metaKey:e.metaKey,
+      pointerType:e.pointerType, pointerId:e.pointerId };
+    // после всех обработчиков самого касания
+    setTimeout(()=>{
+      const click = new PointerEvent('click', init);
+      click.penPress = true;
+      t.dispatchEvent(click);
+    }, 0);
+  }, true);
+
+  function release(e){
+    if(e.pointerType !== 'pen' && e.pointerType !== 'mouse') return;
+    // ЗВУК: браузер разрешает его включить только в момент отрыва пера
+    // (window.__rhAudioCtx — звук метронома, задаётся в rhEnsureAudio)
+    try{ const ac = window.__rhAudioCtx; if(ac && ac.state === 'suspended') ac.resume(); }catch(err){}
+    clearTimeout(timer);
+    timer = setTimeout(()=>{ swallow = false; }, 400);
+  }
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+
+  window.addEventListener('click', e=>{
+    if(!swallow || !e.isTrusted || e.detail === 0) return;   // detail 0 — клик с клавиатуры
+    swallow = false;
+    e.preventDefault();
+    const cb = e.target.closest && e.target.closest('input[type=checkbox]');
+    if(cb) cb.blur();
+    e.stopImmediatePropagation();
+  }, true);
+})();
+</script>
 
 <div class="workspace">
 
@@ -2098,7 +2183,6 @@
     <button data-switch-level="frameNotes" class="active" data-i18n="switch_notes">Ноты</button>
     <button data-switch-level="frameEar" data-i18n="switch_ear">Слух</button>
   </div>
-
   <div class="level-tabs" id="levelTabs">
     <button data-level="notes" class="active" data-i18n="lvl_notes">Ноты</button>
     <button data-level="scales" data-i18n="lvl_scales">Лады</button>
@@ -2331,6 +2415,16 @@
     </div>
   </div>
 
+  <div class="act-on-press-row settings-box">
+    <label class="settings-position-option">
+      <input type="checkbox" class="act-on-press-checkbox">
+      <span data-i18n="lbl_act_on_press">По нажатию</span>
+    </label>
+    <span class="info-icon" tabindex="0">i
+      <span class="info-tooltip" data-i18n="act_on_press_info">Если галка нажата, то ответ засчитывается по нажатию кнопки мыши/пера.</span>
+    </span>
+  </div>
+
   <!-- "Все горячие клавиши" (i): список — в HOTKEYS_HELP_TEXT в начале скрипта; на мобильном скрыто -->
   <div class="hotkeys-row">
     <span class="settings-position-title" data-i18n="lbl_all_hotkeys">Все горячие клавиши</span>
@@ -2471,6 +2565,16 @@
       </div>
     </div>
 
+    <div class="act-on-press-row settings-box">
+      <label class="settings-position-option">
+        <input type="checkbox" class="act-on-press-checkbox">
+        <span data-i18n="lbl_act_on_press">По нажатию</span>
+      </label>
+      <span class="info-icon" tabindex="0">i
+        <span class="info-tooltip" data-i18n="act_on_press_info">Если галка нажата, то ответ засчитывается по нажатию кнопки мыши/пера.</span>
+      </span>
+    </div>
+
     <!-- "Все горячие клавиши" (i): список — в HOTKEYS_HELP_TEXT в начале скрипта; на мобильном скрыто -->
     <div class="hotkeys-row">
       <span class="settings-position-title" data-i18n="lbl_all_hotkeys">Все горячие клавиши</span>
@@ -2582,6 +2686,16 @@
       </div>
     </div>
 
+    <div class="act-on-press-row settings-box">
+      <label class="settings-position-option">
+        <input type="checkbox" class="act-on-press-checkbox">
+        <span data-i18n="lbl_act_on_press">По нажатию</span>
+      </label>
+      <span class="info-icon" tabindex="0">i
+        <span class="info-tooltip" data-i18n="act_on_press_info">Если галка нажата, то ответ засчитывается по нажатию кнопки мыши/пера.</span>
+      </span>
+    </div>
+
     <!-- "Все горячие клавиши" (i): список — в HOTKEYS_HELP_TEXT в начале скрипта; на мобильном скрыто -->
     <div class="hotkeys-row">
       <span class="settings-position-title" data-i18n="lbl_all_hotkeys">Все горячие клавиши</span>
@@ -2674,7 +2788,7 @@
       </h3>
       <div class="settings-box">
         <div class="range-field">
-          <label style="width:96px" data-i18n="lbl_offset">Смещение</label>
+          <label style="width:auto" data-i18n="lbl_offset">Настройка задержки звука</label>
           <input type="number" class="range-number" id="rhCalibrateVal" min="-300" max="300" step="1" value="0"><span class="rh-calib-unit" data-i18n="unit_ms">мс</span>
         </div>
         <div class="rh-calib-col">
@@ -2723,6 +2837,16 @@
           <span data-i18n="pos_right">справа</span>
         </label>
       </div>
+    </div>
+
+    <div class="act-on-press-row settings-box">
+      <label class="settings-position-option">
+        <input type="checkbox" class="act-on-press-checkbox">
+        <span data-i18n="lbl_act_on_press">По нажатию</span>
+      </label>
+      <span class="info-icon" tabindex="0">i
+        <span class="info-tooltip" data-i18n="act_on_press_info">Если галка нажата, то ответ засчитывается по нажатию кнопки мыши/пера.</span>
+      </span>
     </div>
 
     <!-- "Все горячие клавиши" (i): список — в HOTKEYS_HELP_TEXT в начале скрипта; на мобильном скрыто -->
@@ -3168,7 +3292,7 @@
     scale: 100,
     showOctave: false,
     showPiano: false,
-    onlyAfterCorrect: false, // "Переходить к новому вопросу только после правильного ответа"
+    onlyAfterCorrect: true, // "Переходить к новому вопросу только после правильного ответа"
     revealShowNoteIcon: true,
     // ШАГ 0: рисовать ноты разными длительностями (только внешний вид, ответ прежний)
     showDurations: false,
@@ -3193,7 +3317,9 @@
     errorsPosScalesX: -753,
     errorsPosScalesY: 0,
     errorsPosDurX: -753,
-    errorsPosDurY: 0
+    errorsPosDurY: 0,
+    // галка «По нажатию»
+    actOnPress: false
   };
   // отдельный флажок "уже запускалось" — ставится сразу при первом запуске,
   // не зависит от того, менял ли пользователь настройки
@@ -3239,7 +3365,7 @@
     if(!settings.errorFontSize) settings.errorFontSize = 13;
     settings.errorFontSize = Math.min(100, Math.max(10, Math.round(settings.errorFontSize)));
     if(!settings.scale) settings.scale = 100;
-    if(!["notes","scales","durations","flow"].includes(settings.activeLevel)) settings.activeLevel = "scales";
+    if(!["notes","scales","durations","flow"].includes(settings.activeLevel)) settings.activeLevel = "notes";
     if(!saved || typeof saved.uiLang !== "string"){
       const bl = String(navigator.language || "").toLowerCase();
       settings.uiLang = bl.indexOf("ru") === 0 ? "ru" : (bl.indexOf("zh") === 0 ? "zh" : "en");
@@ -4067,6 +4193,8 @@
     lbl_updown: { ru: "Вверх-вниз", en: "Up-down", zh: "上下" },
     tt_updown: { ru: "Сдвиг окна ошибок по вертикали от центра экрана: минус — выше, плюс — ниже", en: "Vertical offset of the error window from the screen center: minus — up, plus — down", zh: "错误窗口相对屏幕中心的垂直偏移：负值向上，正值向下" },
     lbl_display_settings: { ru: "Отображать настройки:", en: "Show settings panel:", zh: "显示设置面板：" },
+    lbl_act_on_press: { ru: "По нажатию", en: "On press", zh: "按下时生效" },
+    act_on_press_info: { ru: "Если галка нажата, то ответ засчитывается по нажатию кнопки мыши/пера.", en: "If checked, the answer counts as soon as the mouse button / pen is pressed.", zh: "勾选后，按下鼠标按键/触笔时即计入答案。" },
     lbl_all_hotkeys: { ru: "Все горячие клавиши", en: "All hotkeys", zh: "所有快捷键" },
     hotkeys_help: HOTKEYS_HELP_TEXT,
     pos_left: { ru: "слева", en: "on the left", zh: "在左侧" },
@@ -4101,7 +4229,7 @@
     lbl_metro_division: { ru: "Дробление метронома", en: "Metronome subdivision", zh: "节拍器细分" },
     h_calibration: { ru: "Калибровка звуковой задержки", en: "Audio latency calibration", zh: "音频延迟校准" },
     tt_calibration_hint: { ru: "Звук из динамиков/наушников доходит с небольшой задержкой, и на разных устройствах она разная. Калибровка учитывает её при оценке ответа. Нажмите «Откалибровать»: в поле под кнопкой пойдёт отсчёт 3, 2, 1, после него стучите в такт 12 кликам — мышкой по полю «Жми мышкой в это поле» (или пробелом, или клавишей MIDI).", en: "Sound from speakers/headphones arrives with a small delay that varies between devices. Calibration accounts for it when scoring the answer. Press “Calibrate”: the field under the button counts 3, 2, 1, then tap along with 12 clicks — with the mouse in the “Click in this field with the mouse” field (or with Space, or a MIDI key).", zh: "扬声器/耳机的声音会有轻微延迟，且不同设备各不相同。校准会在评估答案时考虑这一延迟。点击“校准”：按钮下方的区域会倒数 3、2、1，之后跟着 12 次节拍声敲击——用鼠标点击“用鼠标点击此区域”（或按空格键、MIDI 键）。" },
-    lbl_offset: { ru: "Смещение", en: "Offset", zh: "偏移" },
+    lbl_offset: { ru: "Настройка задержки звука", en: "Audio latency setting", zh: "音频延迟设置" },
     btn_calibrate: { ru: "Откалибровать", en: "Calibrate", zh: "校准" },
     lbl_treble_clef_label: { ru: "Скрипичный ключ", en: "Treble clef", zh: "高音谱号" },
     lbl_bass_clef_label: { ru: "Басовый ключ", en: "Bass clef", zh: "低音谱号" },
@@ -4179,9 +4307,6 @@
     calib_listen:  { ru: "После отсчёта 3, 2, 1 стучи в такт кликам: жми мышкой в поле под кнопкой, пробел или клавишу MIDI…", en: "After the 3, 2, 1 count-in, tap along with the clicks: click the field under the button, press Space or a MIDI key…", zh: "倒数 3、2、1 之后跟着节拍声敲击：用鼠标点击按钮下方的区域、按空格键或 MIDI 键……" },
     calib_pad: { ru: "Жми мышкой в это поле", en: "Click in this field with the mouse", zh: "用鼠标点击此区域" },
     calib_failed:  { ru: "Не получилось — попробуй ещё раз, стуча ровно на каждый клик.", en: "Didn't work — try again, tapping right on each click.", zh: "未成功 — 请重试，准确地在每次点击时敲击。" },
-    calib_done_prefix: { ru: "Готово — смещение ", en: "Done — offset ", zh: "完成 — 偏移 " },
-    calib_done_mid:    { ru: " мс (по ", en: " ms (based on ", zh: " 毫秒（基于 " },
-    calib_done_suffix: { ru: " ударам).", en: " taps).", zh: " 次敲击）。" },
     unit_ms: { ru: "мс", en: "ms", zh: "毫秒" },
 
     btn_start: { ru: "Старт", en: "Start", zh: "开始" },
@@ -4557,6 +4682,20 @@
     });
   }
   applySettingsPositionMode(true);
+
+  // ---- Галка «По нажатию» (одна настройка, галка есть в каждой вкладке) ----
+  const actOnPressCheckboxes = [...document.querySelectorAll(".act-on-press-checkbox")];
+  function applyActOnPress(){
+    const on = settings.actOnPress === true;
+    window.__ntActOnPress = on;   // читает скрипт вверху <body>
+    actOnPressCheckboxes.forEach(cb => { cb.checked = on; });
+  }
+  actOnPressCheckboxes.forEach(cb => cb.addEventListener("change", () => {
+    settings.actOnPress = cb.checked;
+    applyActOnPress();
+    saveSettings();
+  }));
+  applyActOnPress();
 
   // при первом открытии приложения (нет сохранённых настроек) окно настроек
   // должно быть открыто само по себе; это состояние не сохраняется в localStorage
@@ -7329,28 +7468,6 @@
     const slots = slotKeysFor(current.notes);
     const requiredCount = slots.length;
     const btn = findAnswerButton(letter, acc, octave);
-    // Галка "Переходить к новому вопросу только после правильного ответа":
-    // нота, которой нет в вопросе, сразу мигает красным и не выбирается;
-    // вопрос остаётся, пока не выбраны все верные ноты.
-    if(settings.onlyAfterCorrect && !selectedLetters.has(key)){
-      const isPart = current.notes.some(n => noteKey(n.letter, n.octave, n.accidental) === key);
-      if(!isPart){
-        flashWrongButton(btn);
-        flashWrongStaff(current._positions);
-        if(!current._hadMistake){
-          current._hadMistake = true;
-          // в ошибки идут ноты вопроса, которые на момент ошибки ещё не были выбраны
-          current._missedKeys = new Set();
-          const posSlots = slotKeysFor(current._positions.map(p => p.note));
-          current._positions.forEach((p, pi) => {
-            const k = posSlots[pi];
-            if(!selectedLetters.has(k)){ current._missedKeys.add(k); logError(current.clef, p.note.letter, p.note.accidental, p.note.octave); }
-          });
-          recordAnswer(false);
-        }
-        return;
-      }
-    }
     // нота встречается в вопросе несколько раз (C4 + C5 без галки октавы): каждое нажатие
     // занимает следующее свободное место, снимать выбор повторным нажатием здесь нельзя
     const sameSlots = slots.filter(sk => slotBase(sk) === key);
@@ -7394,8 +7511,11 @@
       if(settings.showPiano && btn) btn.classList.remove("selected");
       colorButton(btn, correctNotes.has(slotBase(key)));
     });
+    // при галке "только после правильного ответа" и неверном ответе не нажатые
+    // верные ноты не подсвечиваются — показываются только свои нажатия
+    const hideCorrect = !!settings.onlyAfterCorrect && !slotKeysFor(current.notes).every(k => selectedLetters.has(k));
     correctNotes.forEach((n, key) => {
-      if(!selectedLetters.has(key)){
+      if(!hideCorrect && !selectedLetters.has(key)){
         colorButton(findAnswerButton(n.letter, n.accidental || null, n.octave), true);
       }
     });
@@ -7403,11 +7523,27 @@
     let allCorrect = true;
     const hadMistake = !!current._hadMistake;
     staffFlashRestore();
-    const missed = current._missedKeys || new Set();
     const posSlots = slotKeysFor(current._positions.map(p => p.note));
+    // Галка "Переходить к новому вопросу только после правильного ответа": при неверном
+    // ответе свои нажатия и ноты красятся как без галки, потом цвета снимаются, вопрос остаётся.
+    // В статистике и окне ошибок — один раз за вопрос (при первой ошибке).
+    const retry = !!settings.onlyAfterCorrect && !posSlots.every(k => selectedLetters.has(k));
+    // исходные цвета нот; общий хвостик запоминается до перекраски
+    const savedColors = [];
+    if(retry){
+      if(!hadMistake) current._missedKeys = new Set(posSlots.filter(k => !selectedLetters.has(k)));
+      current._positions.forEach(p => {
+        [staffFlashSaveAttrs(p.el, ["fill", "stroke", "fill-opacity", "stroke-opacity"]),
+         staffFlashSaveAttrs(p.accEl, ["fill", "fill-opacity"]),
+         staffFlashSaveAttrs(p.stemEl, ["stroke", "stroke-opacity"])]
+          .concat((p.flagEls || []).map(f => staffFlashSaveAttrs(f, ["fill", "fill-opacity"])))
+          .forEach(r => { if(r) savedColors.push(r); });
+      });
+    }
+    const missed = current._missedKeys || new Set();
     current._positions.forEach((p, pi) => {
       const gotIt = selectedLetters.has(posSlots[pi]);
-      if(!gotIt){ allCorrect = false; logError(current.clef, p.note.letter, p.note.accidental, p.note.octave); }
+      if(!gotIt){ allCorrect = false; if(!(settings.onlyAfterCorrect && hadMistake)) logError(current.clef, p.note.letter, p.note.accidental, p.note.octave); }
       colorNoteHead(p, gotIt);
       colorStem(p.stemEl, gotIt);
     });
@@ -7419,6 +7555,12 @@
     // при галке "только после правильного ответа" ошибка уже засчитана в момент промаха
     if(!hadMistake) recordAnswer(allCorrect);
 
+    if(retry){
+      current._hadMistake = true;
+      retryQuestion(savedColors);
+      return;
+    }
+
     lastResult = {
       clef: current.clef,
       notes: current.notes.map((n, ni) => { const k = slotKeysFor(current.notes)[ni]; return { letter: n.letter, accidental: n.accidental, octave: n.octave, step: n.step, correct: selectedLetters.has(k) && !missed.has(k) }; }),
@@ -7427,6 +7569,26 @@
     if(revealPinned) renderReveal();
 
     finishQuestion();
+  }
+
+  // неверный ответ из нескольких нот при галке "только после правильного ответа":
+  // после той же паузы, что и перед новым вопросом, цвета и выбор снимаются
+  function retryQuestion(savedColors){
+    const question = current;
+    setTimeout(() => {
+      document.querySelectorAll(".note-btn, .piano-sharp, .big-piano .key").forEach(b => {
+        b.classList.remove("correct-flash", "incorrect-flash");
+      });
+      if(current !== question) return; // вопрос уже сменился (поменяли настройки)
+      // по каждому элементу восстанавливаем первую (исходную) запись
+      savedColors.slice().reverse().forEach(rec => rec.attrs.forEach(([n, v]) => {
+        if(v === null) rec.node.removeAttribute(n); else rec.node.setAttribute(n, v);
+      }));
+      document.querySelectorAll(".note-btn.selected, .piano-sharp.selected, .big-piano .key.selected").forEach(b => b.classList.remove("selected"));
+      selectedLetters = new Map();
+      selectedInfo = new Map();
+      awaitingAnswer = true;
+    }, 750);
   }
 
   // Красное мигание нот вопроса на стане при неверном ответе (галка "только после
@@ -9421,6 +9583,7 @@
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if(!Ctx) return null;
         rhAudioCtx = new Ctx();
+        window.__rhAudioCtx = rhAudioCtx;   // для скрипта пера (вверху <body>)
       }
       if(rhAudioCtx.state === "suspended") rhAudioCtx.resume();
       if(!rhMasterGain){
@@ -9547,8 +9710,7 @@
         durSettings.rhLatencyMs = Math.max(-300, Math.min(300, Math.round(avg * 1000)));
         saveDurSettings();
         if(elD.rhCalibrateVal) elD.rhCalibrateVal.value = Math.round(durSettings.rhLatencyMs);
-        if(elD.rhCalibrateStatus) elD.rhCalibrateStatus.textContent =
-          t("calib_done_prefix") + Math.round(durSettings.rhLatencyMs) + t("calib_done_mid") + diffs.length + t("calib_done_suffix");
+        if(elD.rhCalibrateStatus) elD.rhCalibrateStatus.textContent = "";
       }, (t0 + total * beat - ctx.currentTime) * 1000 + 300);
     }
 
@@ -11036,7 +11198,7 @@
         check("showPianoToggle", false);
         setVal("pianoWhiteColorInput", "#68665e");
         setVal("pianoBlackColorInput", "#1a1a1c");
-        check("onlyAfterCorrectToggle", false);
+        check("onlyAfterCorrectToggle", true);
       },
       h_durations_appearance: function(){ check("showDurationsToggle", false); },
       h_hint_colors: function(){
