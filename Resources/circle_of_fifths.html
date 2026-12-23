@@ -1082,6 +1082,28 @@
     transform:translateY(-50%);
     margin-left:6px;
   }
+  /* "Выберите аккорды" по центру, "Очистить" — справа в той же строке */
+  .l3ChordHeadRow{
+    position:relative;
+    align-self:stretch;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+  }
+  #sidePanel .l3ChordHeadRow #level3ClearChordsBtn{
+    position:absolute;
+    right:0;
+    top:50%;
+    transform:translateY(-50%);
+    flex:0 0 auto;
+    width:auto;
+    min-width:0;
+    margin:0;
+    padding:4px 8px;
+    font-size:12px;
+    line-height:1.3;
+    white-space:nowrap;
+  }
   #level2TypeHeader{
     font-size:16px;
     color:var(--header-text);
@@ -1627,7 +1649,10 @@
     top:100%;
     /* по центру клавиатуры (слева-справа) */
     left:50%;
-    transform:translateX(calc(-50% + var(--train-inv-offset-x)));
+    /* при увеличении клавиатуры кнопки не растут: обратный масштаб
+       (1.3 = обычный размер, PIANO_ZOOM_DEFAULT) */
+    transform:translateX(calc(-50% + var(--train-inv-offset-x))) scale(min(1, calc(1.3 / var(--piano-zoom, 1.3))));
+    transform-origin:center top;
     margin-top:var(--train-inv-offset-y);
     display:flex;
     gap:var(--train-inv-btn-gap);
@@ -1789,7 +1814,13 @@
   body.is-mobile #l3NameAnswers{
     transform-origin:center top;
   }
+  /* аккорды под кнопками обращений: промежуток на 2px больше обычного */
+  #l3NameAnswers .l3NameTypeStart{
+    grid-column-start:1;
+    margin-top:2px;
+  }
   #l3NameAnswers .ringBtn{
+    align-self:end;
     position:relative;
     padding:10px 4px;
     font-size:13px;
@@ -4447,7 +4478,10 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
       <div class="setCat" id="level3CatChords">
         <div class="setCatHead"><input type="checkbox" id="level3CatChordsCb"><span class="setCatNum">1.</span><span class="setCatName" data-i18n="catChords">Аккорды</span><span class="setCatArrow"></span></div>
         <div class="setCatBody"><div class="setCatInner"><div class="setCatContent">
-            <div id="level2TypeHeader" class="headerWithTip"><span data-i18n="chordTypeHeader">Тип аккорда</span><span class="infoIcon" data-tip-plain data-i18n-tip="tipSelectChordsRing" data-tip="Каждая кнопка типа аккорда разделена пополам. Нажми на левую половину — ответ показывается по схеме мажорного круга, на правую — по схеме минорного. Выбрана может быть одна половина или ни одной: нажатие на другую половину меняет сторону, повторное нажатие на выбранную выключает аккорд.&#10;&#10;Пример, C мажор: слева — C на мажорном круге, Em на минорном и G на мажорном; справа — Cm на минорном круге, E♭ на мажорном (там нота E) и Gm на минорном.">i</span></div>
+            <div class="l3ChordHeadRow">
+              <div id="level2TypeHeader" class="headerWithTip"><span data-i18n="chordTypeHeader">Тип аккорда</span><span class="infoIcon" data-tip-plain data-i18n-tip="tipSelectChordsRing" data-tip="Каждая кнопка типа аккорда разделена пополам. Нажми на левую половину — ответ показывается по схеме мажорного круга, на правую — по схеме минорного. Выбрана может быть одна половина или ни одной: нажатие на другую половину меняет сторону, повторное нажатие на выбранную выключает аккорд.&#10;&#10;Пример, C мажор: слева — C на мажорном круге, Em на минорном и G на мажорном; справа — Cm на минорном круге, E♭ на мажорном (там нота E) и Gm на минорном.">i</span></div>
+              <button id="level3ClearChordsBtn" class="ringBtn" type="button" data-i18n="btnClearChords">Очистить</button>
+            </div>
             <div id="level2TypeButtons">
               <div class="ringBtnRow rowStart">
                 <button class="ringBtn" id="level3MajorBtn" type="button" data-chordtype="triadMaj" data-i18n="btnMajor">Мажор</button>
@@ -4646,6 +4680,12 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
               <label><input type="checkbox" id="level3NameChordCheckbox"><span data-i18n="nameChordOnly">Назови аккорд</span></label>
               <span class="infoIcon" data-i18n-tip="tipNameChord" data-tip="Отображается аккорд. Нужно выбрать из предложенных вариантов.">i</span>
             </div>
+            <div id="level3NameCenterRow" class="l3NameRow" style="margin-left:24px;">
+              <label><input type="checkbox" id="level3NameCenterCheckbox"><span data-i18n="nameCenterNote">Отображать ноту в центре круга</span></label>
+            </div>
+            <div id="level3NameInvRow" class="l3NameRow" style="margin-left:24px;">
+              <label><input type="checkbox" id="level3NameInvCheckbox"><span data-i18n="nameChooseInv">Выбрать обращение</span></label>
+            </div>
         </div></div></div>
       </div>
       <div class="setCat" id="level3CatModes">
@@ -4722,6 +4762,9 @@ function isUserClick(e){ return e.isTrusted || e.penPress === true; }
             <div id="level3NameModesRow" class="l3NameRow">
               <label><input type="checkbox" id="level3NameModesCheckbox"><span data-i18n="nameModeOnly">Назови лад</span></label>
               <span class="infoIcon" data-i18n-tip="tipNameModeOnly" data-tip="Отображается лад. Нужно выбрать из предложенных вариантов.">i</span>
+            </div>
+            <div id="level3NameCenterModesRow" class="l3NameRow" style="margin-left:24px;">
+              <label><input type="checkbox" id="level3NameCenterModesCheckbox"><span data-i18n="nameCenterNote">Отображать ноту в центре круга</span></label>
             </div>
         </div></div></div>
       </div>
@@ -6125,6 +6168,7 @@ const I18N = {
     zh:'只出现属于该调的和弦。\n\n在「选择和弦/调式的主音」中只能选择该调的音：大三和弦和增三和弦在大调圆环上，小三和弦和减三和弦在小调圆环上。和声小调和旋律小调中升高音级的格子为红色。\n\n目前只提供三音和四音和弦。选择「调式」时此选项关闭，回到「和弦」时重新开启。在所选音符上没有的和弦按钮为灰色。'
   },
   btnClearAll:         { ru:'Очистить все', en:'Clear all', zh:'全部清除' },
+  btnClearChords:      { ru:'Очистить', en:'Clear', zh:'清空' },
   chordTypeHeader:     { ru:'Выберите аккорды', en:'Choose chords', zh:'选择和弦' },
   tipSelectNotesRing: {
     ru:'Лучше отвечать на внешнем(мажорном) кольце - этот вариант проще, чем на внутреннем(минорном).\n\nПри ответе на клавиатуре ПК\\MIDI нажатая нота показывается на том кольце, на котором стоит вопрос. При ответе мышью нота проверяется там, где нажали.',
@@ -6324,6 +6368,16 @@ const I18N = {
     ru:'Назови аккорд',
     en:'Name the chord',
     zh:'说出和弦'
+  },
+  nameChooseInv: {
+    ru:'Выбрать обращение',
+    en:'Also name the inversion',
+    zh:'同时选择转位'
+  },
+  nameCenterNote: {
+    ru:'Отображать ноту в центре круга',
+    en:'Show the note in the circle center',
+    zh:'在圆心显示音名'
   },
   nameModeOnly: {
     ru:'Назови лад',
@@ -6907,6 +6961,27 @@ const L3_NAME_MODE_KEY = 'circleL3NameMode';   // старый общий клю
 const L3_NAME_CHORD_KEY = 'circleL3NameChord';
 const L3_NAME_MODES_KEY = 'circleL3NameModes';
 let l3NameChordOn = false, l3NameModesOn = false;
+// "Отображать ноту в центре круга" (под "Назови аккорд"): выключена по
+// умолчанию — тогда в центре пусто, на круге и на клавишах\грифе тоника
+// зелёная, остальные ноты аккорда синие.
+const L3_NAME_CENTER_KEY = 'circleL3NameCenter';
+let l3NameCenterOn = false;
+try{ l3NameCenterOn = localStorage.getItem(L3_NAME_CENTER_KEY) === '1'; }catch(e){}
+// "Выбрать обращение" (там же): когда в "Выбор обращения" нажаты две и
+// больше кнопок, кроме аккорда надо ответить и обращение (Shift+цифра)
+const L3_NAME_INV_KEY = 'circleL3NameInv';
+let l3NameInvOn = false;
+try{ l3NameInvOn = localStorage.getItem(L3_NAME_INV_KEY) === '1'; }catch(e){}
+// то же для "Назови лад": тоника зелёная, остальные ноты лада синие
+// (повышенные ступени — красные), в центре пусто
+const L3_NAME_CENTER_MODES_KEY = 'circleL3NameCenterModes';
+let l3NameCenterModesOn = false;
+try{ l3NameCenterModesOn = localStorage.getItem(L3_NAME_CENTER_MODES_KEY) === '1'; }catch(e){}
+// "Назови аккорд\лад" без ноты в центре (у аккордов и ладов свои галки)
+function l3NameQuiet(){
+  if(!(l3NameMode && currentL3)) return false;
+  return currentL3.modeType ? !l3NameCenterModesOn : !l3NameCenterOn;
+}
 (function(){
   let old = false, c = null, m = null;
   try{
@@ -11217,7 +11292,9 @@ function gtrTrainLeaveToPiano(){
 function gtrAlignInversionButtons(){
   const ib = document.getElementById('trainInversionBtns');
   if(!ib) return;
-  ['left', 'right', 'marginLeft', 'marginRight', 'transform'].forEach(k=>{ ib.style[k] = ''; });
+  ['left', 'right', 'marginLeft', 'marginRight', 'transform', 'transformOrigin'].forEach(k=>{ ib.style[k] = ''; });
+  // при увеличении грифа кнопки не растут (как под клавиатурой)
+  const unzoom = 'scale(min(1, calc(1.3 / var(--piano-zoom, 1.3))))';
   const gi = trainPianoSvgEl && trainPianoSvgEl.__gtr;
   let mob = false;
   try{ mob = !!isMobile; }catch(e){ mob = false; }
@@ -11227,16 +11304,18 @@ function gtrAlignInversionButtons(){
     ib.style.left = (gi.stripLeft + gi.stripW / 2) + 'px';
     ib.style.right = 'auto';
     ib.style.marginLeft = '0px';
-    ib.style.transform = 'translateX(-50%)';
+    ib.style.transform = 'translateX(-50%) ' + unzoom;
   } else if(bc.contains('piano-left')){
     ib.style.right = (gi.svgW - gi.stripLeft - gi.stripW) + 'px';
     ib.style.left = 'auto';
     ib.style.marginRight = '0px';
-    ib.style.transform = 'none';
+    ib.style.transform = unzoom;
+    ib.style.transformOrigin = 'right top';
   } else {
     ib.style.left = gi.stripLeft + 'px';
     ib.style.marginLeft = '0px';
-    ib.style.transform = 'none';
+    ib.style.transform = unzoom;
+    ib.style.transformOrigin = 'left top';
   }
 }
 
@@ -11646,7 +11725,7 @@ function computeL3PianoNotes(){
       const isRaised = raisedSemitones && modeCfgForColor.formula && raisedSemitones.has(modeCfgForColor.formula[i]);
       let color = i===0 ? 'var(--green)' : (isRaised ? 'var(--red-flash)' : 'rgba(59,109,145,0.9)');
       // "Назови аккорд/лад": все ноты лада синие (тоника тоже), повышенные — красные
-      if(l3NameMode) color = isRaised ? 'var(--red-flash)' : 'rgba(59,109,145,0.9)';
+      if(l3NameMode) color = isRaised ? 'var(--red-flash)' : (i === 0 && !l3NameCenterModesOn ? 'var(--green)' : 'rgba(59,109,145,0.9)');
       notesMode.push({ letter:p.letter, offset:p.offset, pc:p.pc, rank:rankM, degree:(i===0?'root':'second'), color });
     });
     return notesMode;
@@ -11662,7 +11741,7 @@ function computeL3PianoNotes(){
     const rank = pl.rank, extra = pl.extra;
     const degree = degreeNames[i] || 'root';
     // "Назови аккорд/лад": все ноты аккорда зелёные
-    const color = l3NameMode ? 'var(--green)' : (TRAIN_DEGREE_COLOR[degree] || 'var(--green)');
+    const color = l3NameMode ? ((!l3NameCenterOn && i !== 0) ? 'rgba(59,109,145,0.9)' : 'var(--green)') : (TRAIN_DEGREE_COLOR[degree] || 'var(--green)');
     notes.push({ letter:p.letter, offset:p.offset, pc:p.pc, rank, extra, degree, color });
   });
   // Обращение: ноты выстраиваются слева направо в порядке обращения
@@ -12220,6 +12299,8 @@ function updateL3PianoRaw(){
   const shouldShow = inP3 && l3ShowPiano && !l3DegreeMode;
   updateL3WedgeVisibility();
   applyL3NameCircleHighlight();
+  // клавиатуру/гриф включили или убрали — подпись обращения обновляется сразу
+  if(nameMode){ try{ updateL3CenterModeLabel(); }catch(e){} }
   const notes = shouldShow ? computeL3PianoNotes() : null;
   // вкладка "Ноты": своя клавиатура/гриф на этом же месте
   // ("Начало" рисует свою клавиатуру в центре — см. begRender)
@@ -15789,7 +15870,6 @@ function l3ChordOrderLetters(ring, tonicIndex, type, inversion){
 
 // Какое обращение выпадет очередному вопросу (0 — основной вид).
 function pickL3Inversion(type, ring){
-  if(l3NameMode) return 0;
   const variants = chordVariantsFor(type, ring);
   const avail = Array.from(l3Inversions).filter(i => variants.includes(i));
   if(!avail.length) return 0;
@@ -15853,15 +15933,18 @@ function l3VariantButtonList(){
 function l3InversionsEnabled(){
   let family = 'chords';
   try{ family = level3Family; }catch(e){ family = 'chords'; }
-  return family !== 'modes' && !l3NameMode && !l3DegreeMode;
+  return family !== 'modes' && !l3DegreeMode;
 }
+// Галки "С бемолями\диезами" / "Правильно", "Киношное" и Drop 2/3
+// действуют и в "Назови аккорд"
+function l3InvExtrasEnabled(){ return l3InversionsEnabled(); }
 
 // Строка "Выбор обращения" гаснет вместе с кнопками, когда выбран лад
 // (см. l3InversionsEnabled).
 function updateL3InversionsRowAvailability(){
   let family = 'chords';
   try{ family = level3Family; }catch(e){ family = 'chords'; }
-  const modes = (family === 'modes') || l3NameMode || l3DegreeMode;
+  const modes = (family === 'modes') || l3DegreeMode;
   const row = document.getElementById('level3InversionsRow');
   if(row) row.classList.toggle('disabled', modes);
 }
@@ -15870,28 +15953,29 @@ function renderL3InversionButtons(){
   if(!level3InversionBtnsEl) return;
   updateL3InversionsRowAvailability();
   const enabled = l3InversionsEnabled();
+  const extras = l3InvExtrasEnabled();
   if(level3InvStyleCorrectCheckbox){
     level3InvStyleCorrectCheckbox.checked = l3InvStyle === 'correct';
-    level3InvStyleCorrectCheckbox.disabled = !enabled;
+    level3InvStyleCorrectCheckbox.disabled = !extras;
   }
   if(level3InvStyleAccCheckbox){
     level3InvStyleAccCheckbox.checked = l3InvStyle === 'acc';
-    level3InvStyleAccCheckbox.disabled = !enabled;
+    level3InvStyleAccCheckbox.disabled = !extras;
   }
   // ВРЕМЕННО ОТКЛЮЧЕНО "удобно":
   // if(level3InvStyleEasyCheckbox){
   //   level3InvStyleEasyCheckbox.checked = l3InvStyle === 'easy';
   //   level3InvStyleEasyCheckbox.disabled = !enabled;
   // }
-  if(level3InvStyleRow) level3InvStyleRow.classList.toggle('disabled', !enabled);
+  if(level3InvStyleRow) level3InvStyleRow.classList.toggle('disabled', !extras);
   // "Киношное" / "Показать drop2 и 3"
   {
     const cc = document.getElementById('level3CineCheckbox');
     const dc = document.getElementById('level3DropsCheckbox');
-    if(cc){ cc.checked = l3VoicingKind === 'cine'; cc.disabled = !enabled; }
-    if(dc){ dc.checked = l3VoicingKind === 'drop'; dc.disabled = !enabled; }
+    if(cc){ cc.checked = l3VoicingKind === 'cine'; cc.disabled = !extras; }
+    if(dc){ dc.checked = l3VoicingKind === 'drop'; dc.disabled = !extras; }
     const vr = document.getElementById('level3VoicingKindRow');
-    if(vr) vr.classList.toggle('disabled', !enabled);
+    if(vr) vr.classList.toggle('disabled', !extras);
   }
   const variantList = l3VariantButtonList();
   const count = variantList.length;
@@ -15914,12 +15998,12 @@ function renderL3InversionButtons(){
     btn.type = 'button';
     btn.className = 'ringBtn'
       + (l3Inversions.has(i) ? ' active' : '')
-      + (enabled ? '' : ' disabled')
+      + ((isDropVariant(i) ? extras : enabled) ? '' : ' disabled')
       + (isCineVariant(i) ? ' cineBtn' : '');
     btn.textContent = chordVariantLabel(i);
     btn.addEventListener('click', ()=>{
-      // при выбранном ладе (и в "Назови аккорд/лад") выбирать нельзя
-      if(!l3InversionsEnabled()) return;
+      // при выбранном ладе выбирать нельзя; в "Назови аккорд" — без Drop/"Киношного"
+      if(!(isDropVariant(i) ? l3InvExtrasEnabled() : l3InversionsEnabled())) return;
       if(l3Inversions.has(i)){
         if(l3Inversions.size === 1) return; // минимум один вариант остаётся
         l3Inversions.delete(i);
@@ -15938,7 +16022,7 @@ function renderL3InversionButtons(){
 // "правильно"/"удобно": нажата ровно одна галка; смена варианта сразу
 // загадывает новый вопрос (порядок нажатия нот меняется)
 function setL3InvStyle(style){
-  if(!l3InversionsEnabled()){ renderL3InversionButtons(); return; }
+  if(!l3InvExtrasEnabled()){ renderL3InversionButtons(); return; }
   if(l3InvStyle !== style){
     l3InvStyle = style;
     try{ localStorage.setItem(L3_INV_STYLE_KEY, style); }catch(e){}
@@ -15952,7 +16036,7 @@ function setL3InvStyle(style){
 // "Киношное" / "Показать drop2 и 3": включена одна из двух или ни одной;
 // смена — кнопки перестраиваются и загадывается новый вопрос
 function setL3VoicingKind(kind){
-  if(!l3InversionsEnabled()){ renderL3InversionButtons(); return; }
+  if(!l3InvExtrasEnabled()){ renderL3InversionButtons(); return; }
   l3VoicingKind = kind;
   try{ localStorage.setItem(L3_VOICING_KIND_KEY, kind); }catch(e){}
   renderL3InversionButtons();
@@ -16404,14 +16488,17 @@ function updateL3CenterModeLabel(){
     }
     return;
   }
-  if(practiceLevel !== 3 || !currentL3 || l3NameMode){
+  if(practiceLevel !== 3 || !currentL3 || (l3NameMode && currentL3.modeType)){
     centerModeLabelText.textContent = '';
     return;
   }
   // Аккорд: под названием пишем номер обращения (для основного вида —
   // ничего). Строка та же самая, что и для названия лада.
   if(!currentL3.modeType){
-    const inv = currentL3.inversion || 0;
+    // «Назови аккорд»: обращение пишется, только когда виден один круг —
+    // с клавиатурой или грифом его не пишем
+    // ...и не пишем, когда обращение надо выбрать самому
+    const inv = (l3NameMode && (l3ShowPiano || l3NameInvList().length)) ? 0 : (currentL3.inversion || 0);
     centerModeLabelText.textContent = isDropVariant(inv) ? chordVariantLabel(inv) : (inv > 0 ? t('invLabel' + inv) : '');
     return;
   }
@@ -16681,6 +16768,32 @@ document.querySelectorAll('#level2TypeButtons .ringBtn[data-chordtype]').forEach
     if(fromModes || wasDeg) l3MaybeRestoreKey();
   });
 });
+/* "Очистить" у "Выберите аккорды": все типы аккордов снимаются, остаётся
+   только "Мажор" на мажорном круге */
+(function(){
+  const btn = document.getElementById('level3ClearChordsBtn');
+  if(!btn) return;
+  btn.addEventListener('click', ()=>{
+    // как и выбор аккорда кнопкой: включается категория "Аккорды"
+    if(vlPairOnFlag && typeof vlSetPairOn === 'function') vlSetPairOn(false, true);
+    const wasDeg = l3DegreeMode;
+    if(wasDeg) l3DegreeModeOffQuiet();
+    const fromModes = level3Family === 'modes';
+    if(level3Family !== 'chords' || wasDeg) l3SetFamily('chords');
+    level3ChordTypes.clear();
+    level3ChordTypes.add('triadMaj');
+    l3SetSide('triadMaj', 'major');
+    updateLevel3ChordButtonsActive();
+    updateLevel3ModeButtonsActive();
+    saveLevel3Selection();
+    if(typeof renderL3InversionButtons === 'function') renderL3InversionButtons();
+    currentL3 = null;
+    if(practiceLevel === 3) pickNewChordL3();
+    if(typeof updateL3Piano === 'function') updateL3Piano();
+    if(fromModes || wasDeg) l3MaybeRestoreKey();
+  });
+})();
+
 /* ===== "Выбрать тональность" (Аккорды/Лады): галка + 2 выпадающих
    списка (тональность и тоника). См. l3KeyMode / l3KeyCandidates выше. */
 const level3KeyCheckbox = document.getElementById('level3KeyCheckbox');
@@ -17020,7 +17133,10 @@ function l3CenterDisplayName(){
     return l3DegQ.kind === 'chord' ? l3DegFmt(l3DegQ.deg, 'chord') : l3DegQ.chordNames[l3DegQ.deg];
   }
   if(!currentL3) return '';
-  if(l3NameMode) return String(currentL3.spellRoot || currentL3.tonicNoteRaw || currentL3.name).replace(/m$/, '');
+  if(l3NameMode){
+    if(l3NameQuiet()) return '';
+    return String(currentL3.spellRoot || currentL3.tonicNoteRaw || currentL3.name).replace(/m$/, '');
+  }
   return currentL3.name;
 }
 
@@ -17039,14 +17155,36 @@ function l3NameCellColors(){
     for(let k = -cfg.L; k <= cfg.R; k++){
       const idx = ((currentL3.index + k) % 12 + 12) % 12;
       const raised = k !== 0 && raiseList.some(r => r.cellOffset === k);
-      out.push([currentL3.ring + '-' + idx, raised ? 'var(--red-flash)' : blue]);
+      out.push([currentL3.ring + '-' + idx, raised ? 'var(--red-flash)' : (k === 0 && !l3NameCenterModesOn ? 'var(--green)' : blue)]);
     }
     return out;
   }
-  l3NameChordCells(currentL3.chordType, currentL3.ring, currentL3.index).forEach(k=>{
-    out.push([k, 'var(--green)']);
+  const quietBlue = l3NameCenterOn ? null : keyBlendColor('rgba(59,109,145,0.8)');
+  const tonicKey = l3NameShowRing() + '-' + l3NameTonicIndex();
+  const scheme = l3NameSchemeCells();
+  const keys = scheme ? Array.from(new Set(scheme.map(c => c.ring + '-' + c.index)))
+    : l3NameChordCells(currentL3.chordType, l3NameShowRing(), l3NameTonicIndex());
+  keys.forEach(k=>{
+    out.push([k, (quietBlue && k !== tonicKey) ? quietBlue : 'var(--green)']);
   });
   return out;
+}
+
+/* "Назови аккорд": на каком кольце показывается аккорд. Без "Выбрать
+   тональность" — только по нажатой половинке кнопки типа аккорда (левая —
+   мажорный круг, правая — минорный), а не по кольцу, где выбрана нота;
+   с тональностью — на кольце ноты вопроса. */
+function l3NameShowRing(){ return l3KeyMode ? currentL3.ring : l3KeyboardSchemeRing(); }
+// ячейка тоники на этом кольце
+function l3NameTonicIndex(){
+  const pc = (currentL3.ring === 'minor' ? minorsSemitone : majorsSemitone)[currentL3.index];
+  return (l3NameShowRing() === 'minor' ? minorsSemitone : majorsSemitone).indexOf(pc);
+}
+/* Ячейки и знаки на них — по той же схеме ("С бемолями\диезами" или
+   "Правильно"), что и в обычном вопросе. */
+function l3NameSchemeCells(){
+  if(!currentL3 || currentL3.modeType) return null;
+  return l3SchemeCellsFor(currentL3.ring, currentL3.index, currentL3.chordType, currentL3.inversion, l3NameShowRing());
 }
 
 /* Ячейки аккорда ровно такие же, как в "Обучении" при "Вариант 1" /
@@ -17122,17 +17260,25 @@ function applyL3NameCircleHighlight(){
     l3NameHighlighted.push(k);
   });
   if(!currentL3.modeType){
-    const c = altFifthCell(currentL3.chordType, currentL3.ring, currentL3.index);
-    if(c){
-      const r = c.ring === 'major' ? (R2 + R3) / 2 : (R0 + R2) / 2;
-      const p = polar(CX, CY, r, c.idx * 30);
+    // красные ♯/♭ на ячейках: знаки выбранной схемы и квинта 7b5 / 7#5
+    const signs = new Map();
+    (l3NameSchemeCells() || []).forEach(c=>{
+      const cellPc = (c.ring === 'minor' ? minorsSemitone : majorsSemitone)[c.index];
+      if(c.sign && c.pc !== cellPc) signs.set(c.ring + '-' + c.index, c.sign);
+    });
+    const a = altFifthCell(currentL3.chordType, l3NameShowRing(), l3NameTonicIndex());
+    if(a && l3NameHighlighted.includes(a.ring + '-' + a.idx)) signs.set(a.ring + '-' + a.idx, a.sign);
+    signs.forEach((sign, key)=>{
+      const dash = key.lastIndexOf('-');
+      const r = key.slice(0, dash) === 'major' ? (R2 + R3) / 2 : (R0 + R2) / 2;
+      const p = polar(CX, CY, r, parseInt(key.slice(dash + 1)) * 30);
       const t = el('text', {x:p.x, y:p.y, class:'level3HintLabel'});
       const ts = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
       ts.setAttribute('class', 'accSign');
-      ts.textContent = c.sign;
+      ts.textContent = sign;
       t.appendChild(ts);
       l3NameAccLayer.appendChild(t);
-    }
+    });
   }
 }
 var l3NameAccLayer = null;
@@ -17168,6 +17314,27 @@ function l3NameAnswerList(){
   return list;
 }
 
+/* "Выбрать обращение": какие кнопки обращений показать над аккордами —
+   те же и в том же порядке, что нажаты в "Выбор обращения" (пусто — не
+   спрашиваем: галка выключена, нажата одна кнопка или это лад) */
+function l3NameInvList(){
+  if(!(l3NameInvOn && l3NameMode && !l3DegreeMode && currentL3 && !currentL3.modeType)) return [];
+  if(l3Inversions.size < 2 || !l3Inversions.has(currentL3.inversion || 0)) return [];
+  return Array.from(l3Inversions).sort((a, b) => a - b);
+}
+// уже угаданная часть ответа (аккорд или обращение) остаётся зелёной
+function l3NamePaintAnswers(box){
+  if(!box.querySelector('.l3NameInvBtn')) return;
+  const got = (currentL3 && currentL3.nameGot) || {};
+  box.querySelectorAll('.l3NameAnswerBtn').forEach(btn=>{
+    const inv = btn.classList.contains('l3NameInvBtn');
+    const id = btn.getAttribute('data-answer');
+    const right = inv ? (got.inv && Number(id) === (currentL3.inversion || 0))
+                      : (got.type && id === l3NameCorrectId());
+    btn.style.background = right ? 'var(--green-flash)' : '';
+  });
+}
+
 function renderL3NameAnswers(show){
   const box = document.getElementById('l3NameAnswers');
   if(!box) return;
@@ -17181,20 +17348,35 @@ function renderL3NameAnswers(show){
     return;
   }
   const list = l3NameAnswerList();
-  const sig = list.map(a => a.id + ':' + a.label).join('|');
+  const invList = l3NameInvList();
+  const sig = list.map(a => a.id + ':' + a.label).join('|')
+    + invList.map(v => '|inv' + v + ':' + chordVariantLabel(v)).join('');
   box.style.display = 'grid';
-  if(sig === l3NameAnswersSig && box.firstChild){ layoutL3NameAnswers(); return; }
+  if(sig === l3NameAnswersSig && box.firstChild){ l3NamePaintAnswers(box); layoutL3NameAnswers(); return; }
   l3NameAnswersSig = sig;
   while(box.firstChild) box.removeChild(box.firstChild);
+  // кнопки обращений — над аккордами
+  invList.forEach(v=>{
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ringBtn l3NameAnswerBtn l3NameInvBtn';
+    btn.setAttribute('data-answer', v);
+    btn.textContent = chordVariantLabel(v);
+    btn.addEventListener('click', ()=> l3NameAnswer(btn));
+    box.appendChild(btn);
+  });
   list.forEach((a, i)=>{
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'ringBtn l3NameAnswerBtn';
+    // первый аккорд — с новой строки, с увеличенным промежутком
+    if(invList.length && i === 0) btn.classList.add('l3NameTypeStart');
     btn.setAttribute('data-answer', a.id);
     btn.textContent = a.label;
     btn.addEventListener('click', ()=> l3NameAnswer(btn));
     box.appendChild(btn);
   });
+  l3NamePaintAnswers(box);
   layoutL3NameAnswers();
 }
 
@@ -17204,6 +17386,7 @@ function renderL3NameAnswers(show){
    окна — весь блок пропорционально уменьшается. На телефоне — под кругом
    (под клавиатурой, если она есть), по центру. */
 const L3_NAME_ANSWERS_GAP = 14;
+const L3_NAME_INV_SEP = 2;   // px, доп. промежуток между обращениями и аккордами
 /* ===== "Назови аккорд/лад" на телефоне =====
    Кнопки ответов раскладываются так, чтобы все были видны и не вылезали за
    края экрана:
@@ -17261,12 +17444,15 @@ function cssVhPx(){
   return h / 100;
 }
 
-function l3NameGridPick(n, bw, bh, gap, availW, availH){
+// n2 — сколько из n кнопок стоят отдельной группой (обращения)
+function l3NameGridPick(n, bw, bh, gap, availW, availH, n2){
   let best = null;
-  for(let c = 1; c <= Math.min(n, L3_NAME_MOBILE_MAX_COLS); c++){
-    const rows = Math.ceil(n / c);
+  n2 = n2 || 0;
+  const n1 = n - n2;
+  for(let c = 1; c <= Math.min(Math.max(n1, n2), L3_NAME_MOBILE_MAX_COLS); c++){
+    const rows = Math.ceil(n1 / c) + Math.ceil(n2 / c);
     const w = c*bw + (c-1)*gap;
-    const h = rows*bh + (rows-1)*gap;
+    const h = rows*bh + (rows-1)*gap + (n2 ? L3_NAME_INV_SEP : 0);
     const sc = Math.min(1, availW / w, availH / h);
     // при равном размере — больше колонок (кнопки встают в ряд, а не столбиком)
     if(!best || sc >= best.s - 1e-6) best = { c, rows, w, h, s:sc };
@@ -17278,6 +17464,7 @@ function layoutL3NameAnswersMobile(box, inner){
   const btns = box.querySelectorAll('.l3NameAnswerBtn');
   const n = btns.length;
   if(!n) return;
+  const nInv = box.querySelectorAll('.l3NameInvBtn').length;
   const W = window.innerWidth, H = window.innerHeight;
   const portrait = H >= W;
   const cs = getComputedStyle(box);
@@ -17320,14 +17507,14 @@ function layoutL3NameAnswersMobile(box, inner){
   let region, shiftX = 0, pick;
   if(portrait){
     region = { left:M, right:W - M, top:blockBottom + G, bottom:H - M };
-    pick = l3NameGridPick(n, bw, bh, gap, Math.max(40, region.right - region.left), Math.max(20, region.bottom - region.top));
+    pick = l3NameGridPick(n, bw, bh, gap, Math.max(40, region.right - region.left), Math.max(20, region.bottom - region.top), nInv);
   } else {
     // Горизонтальное положение: кнопкам отдаём всё место справа от круга,
     // если бы круг стоял у левого края, а потом центрируем "круг + кнопки".
     const blockW = blockRight - blockLeft;
     const maxW = Math.max(40, W - 2*M - blockW - G);
     const maxH = Math.max(20, H - 2*M);
-    pick = l3NameGridPick(n, bw, bh, gap, maxW, maxH);
+    pick = l3NameGridPick(n, bw, bh, gap, maxW, maxH, nInv);
     const total = blockW + G + pick.w * pick.s;
     const startX = Math.max(M, (W - total) / 2);
     shiftX = Math.round(startX - blockLeft);
@@ -17382,7 +17569,9 @@ function layoutL3NameAnswers(){
       // настройки справа — кнопки слева от круга, прижаты правым краем;
       // если кнопок меньше 3 — колонок столько же, чтобы ряд стоял
       // вплотную к кругу, а не с пустым местом
-      const n = box.querySelectorAll('.l3NameAnswerBtn').length;
+      const nAll = box.querySelectorAll('.l3NameAnswerBtn').length;
+      const nInv = box.querySelectorAll('.l3NameInvBtn').length;
+      const n = Math.max(nAll - nInv, nInv);
       box.style.gridTemplateColumns = (n > 0 && n < 3)
         ? 'repeat(' + n + ', var(--l3-name-btn-width))' : '';
       box.style.left = 'auto';
@@ -17401,16 +17590,27 @@ function layoutL3NameAnswers(){
     const pianoH = (TRAIN_PIANO_ARROW_ZONE_H + TRAIN_PIANO_WHITE_H) * pianoZoom;
     box.style.top = (inner.offsetHeight * 0.32 + pianoH / 2 + L3_NAME_ANSWERS_GAP) + 'px';
   }
-  // Размер кнопок — как у клавиатуры (тот же масштаб клавиатуры, клавиши
-  // [ / ]); если в таком размере кнопки не помещаются по высоте окна —
+  // Размер кнопок — как у клавиатуры обычного размера (PIANO_ZOOM_DEFAULT):
+  // при увеличении клавиатуры (клавиши [ / ]) они не растут, при уменьшении
+  // — уменьшаются вместе с ней; если кнопки не помещаются по высоте окна —
   // весь блок пропорционально уменьшается.
+  // PIANO_ZOOM_DEFAULT объявлен ниже по файлу: при запуске с сохранённой
+  // галкой "Назови аккорд"/"Назови лад" сюда заходим раньше него
+  let btnZoomMax = 1.3;
+  try{ btnZoomMax = PIANO_ZOOM_DEFAULT / 100; }catch(e){}
+  const btnZoom = Math.min(pianoZoom, btnZoomMax);
   const base = box.style.transform === 'none' ? '' : box.style.transform;
   const withScale = sc => (base ? base + ' ' : '') + 'scale(' + sc + ')';
-  box.style.transform = withScale(pianoZoom);
+  box.style.transform = withScale(btnZoom);
   const r = box.getBoundingClientRect();
   const avail = window.innerHeight - 8 - r.top;
-  if(r.height > 0 && avail < r.height){
-    box.style.transform = withScale(Math.max(0.2, pianoZoom * avail / r.height));
+  let fit = (r.height > 0 && avail < r.height) ? avail / r.height : 1;
+  if(r.width > 0 && box.querySelector('.l3NameInvBtn')){
+    const availW = document.body.classList.contains('piano-left') ? r.right - 8 : window.innerWidth - 8 - r.left;
+    fit = Math.min(fit, availW / r.width);
+  }
+  if(fit < 1){
+    box.style.transform = withScale(Math.max(0.2, btnZoom * fit));
   }
 }
 window.addEventListener('resize', ()=>{ try{ layoutL3NameAnswers(); }catch(e){} });
@@ -17423,18 +17623,29 @@ function l3NameCorrectId(){
 }
 
 // Верно — кнопка мигает зелёным и выпадает новый вопрос; неверно —
-// мигает красным, вопрос остаётся.
+// мигает красным, вопрос остаётся. С "Выбрать обращение" нужны оба ответа
+// (в любом порядке): первый верный остаётся зелёным.
 function l3NameAnswer(btn){
   if(l3NameBusy || !currentL3) return;
-  const ok = btn.getAttribute('data-answer') === l3NameCorrectId();
-  if(ok) errStatsOk('l3'); else errStatsWrong('l3', errL3Label());
+  const isInv = btn.classList.contains('l3NameInvBtn');
+  const both = !!document.querySelector('#l3NameAnswers .l3NameInvBtn');
+  const got = currentL3.nameGot || (currentL3.nameGot = { type:false, inv:false });
+  const part = isInv ? 'inv' : 'type';
+  if(got[part]) return;
+  const ok = isInv ? Number(btn.getAttribute('data-answer')) === (currentL3.inversion || 0)
+                   : btn.getAttribute('data-answer') === l3NameCorrectId();
+  if(ok) got[part] = true;
+  const done = ok && got.type && (!both || got.inv);
+  if(done) errStatsOk('l3'); else if(!ok) errStatsWrong('l3', errL3Label());
   btn.style.background = ok ? 'var(--green-flash)' : 'var(--red-flash)';
-  if(ok) l3NameBusy = true;
+  if(done) l3NameBusy = true;
   setTimeout(()=>{
-    btn.style.background = '';
-    if(ok){
+    if(done){
+      btn.style.background = '';
       l3NameBusy = false;
       pickNewChordL3();
+    } else if(!ok){
+      btn.style.background = '';
     }
   }, 300);
 }
@@ -17442,7 +17653,13 @@ function l3NameAnswer(btn){
 function l3NameAnswerByIndex(i){
   const box = document.getElementById('l3NameAnswers');
   if(!box) return false;
-  const btn = box.querySelectorAll('.l3NameAnswerBtn')[i];
+  const btn = box.querySelectorAll('.l3NameAnswerBtn:not(.l3NameInvBtn)')[i];
+  if(!btn) return false;
+  l3NameAnswer(btn);
+  return true;
+}
+function l3NameInvAnswerByIndex(i){
+  const btn = document.querySelectorAll('#l3NameAnswers .l3NameInvBtn')[i];
   if(!btn) return false;
   l3NameAnswer(btn);
   return true;
@@ -17478,6 +17695,33 @@ function onL3NameCheckbox(family, on){
   if(!cb) return;
   cb.checked = fam === 'chords' ? l3NameChordOn : l3NameModesOn;
   cb.addEventListener('change', ()=> onL3NameCheckbox(fam, cb.checked));
+});
+
+(function(){
+  const cb = document.getElementById('level3NameInvCheckbox');
+  if(!cb) return;
+  cb.checked = l3NameInvOn;
+  cb.addEventListener('change', ()=>{
+    l3NameInvOn = cb.checked;
+    try{ localStorage.setItem(L3_NAME_INV_KEY, cb.checked ? '1' : '0'); }catch(e){}
+    l3NameBusy = false;
+    if(practiceLevel === 3 && l3NameMode){ currentL3 = null; pickNewChordL3(); }
+  });
+})();
+
+[['level3NameCenterCheckbox', false], ['level3NameCenterModesCheckbox', true]].forEach(([id, forModes])=>{
+  const cb = document.getElementById(id);
+  if(!cb) return;
+  cb.checked = forModes ? l3NameCenterModesOn : l3NameCenterOn;
+  cb.addEventListener('change', ()=>{
+    if(forModes) l3NameCenterModesOn = cb.checked; else l3NameCenterOn = cb.checked;
+    try{ localStorage.setItem(forModes ? L3_NAME_CENTER_MODES_KEY : L3_NAME_CENTER_KEY, cb.checked ? '1' : '0'); }catch(e){}
+    if(practiceLevel === 3 && currentL3){
+      setNoteText(centerText, l3CenterDisplayName());
+      applyL3NameCircleHighlight();
+      updateL3Piano();
+    }
+  });
 });
 
 /* =========================================================
@@ -25173,6 +25417,19 @@ document.addEventListener('keydown', (e)=>{
     // В "Ступенях тональности" пробел не используется — только цифры 1–5.
     if(!(appMode === 'practice' && practiceLevel === 3 && l3DegreeMode)) chordHotkeySpacePending = true;
     return;
+  }
+
+  // "Выбрать обращение": Shift+цифра — обращение по порядку кнопок
+  if(e.shiftKey && appMode === 'practice' && practiceLevel === 3 && l3NameMode
+     && document.querySelector('#l3NameAnswers .l3NameInvBtn')){
+    if(e.key === 'Shift') return;   // пробел, нажатый до Shift, не сбрасываем
+    const m = /^Digit(\d)$/.exec(e.code);
+    if(m){
+      const i = CHORD_HOTKEY_DIGIT_TO_PAGE_INDEX[m[1]] + (chordHotkeySpacePending ? 10 : 0);
+      chordHotkeySpacePending = false;
+      if(l3NameInvAnswerByIndex(i)) e.preventDefault();
+      return;
+    }
   }
 
   const digitIdx = CHORD_HOTKEY_DIGIT_TO_PAGE_INDEX[e.key];
